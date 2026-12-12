@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#f7f6f5">
+    <title>CampusAI</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/pearl-system.css">
+</head>
+<body>
+<main class="auth-page"><section class="auth-card">
+    <h1>CampusAI</h1>
+    <p class="subtitle" id="status" role="status">正在打开客户端…</p>
+    <button id="retry" type="button" class="btn btn-primary" hidden>重试</button>
+</section></main>
+<script src="js/client.js"></script>
+<script>
+    async function start() {
+        document.getElementById('retry').hidden = true;
+        try {
+            const session = await campusClient.refresh();
+            location.replace(session.user ? 'activity.html' : 'login.html');
+        } catch (error) {
+            document.getElementById('status').textContent = error.message;
+            document.getElementById('retry').hidden = false;
+        }
+    }
+    document.getElementById('retry').addEventListener('click', start);
+    start();
+</script>
+</body></html>

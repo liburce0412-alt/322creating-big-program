@@ -124,16 +124,13 @@ const utils = {
         }
 
         let angle = -Math.PI / 2;
-        const colors = ['#4A90D9', '#5CB85C', '#F5A623', '#D9534F', '#5BC0DE',
-                         '#9B59B6', '#E67E22', '#1ABC9C', '#E74C3C', '#3498DB'];
-
-        data.forEach((item, i) => {
+        data.forEach(item => {
             const slice = (item.value / total) * Math.PI * 2;
             ctx.beginPath();
             ctx.moveTo(cx, cy);
             ctx.arc(cx, cy, r, angle, angle + slice);
             ctx.closePath();
-            ctx.fillStyle = item.color || colors[i % colors.length];
+            ctx.fillStyle = item.color || this.categoryColor(item.label);
             ctx.fill();
 
             // 标签
@@ -199,7 +196,7 @@ const utils = {
             const x = padding.left + i * (barWidth + gap) + gap / 2;
             const y = padding.top + chartH - barH;
 
-            ctx.fillStyle = '#4A90D9';
+            ctx.fillStyle = '#ba7761';
             ctx.fillRect(x, y, barWidth, barH);
 
             // X 轴标签
@@ -211,11 +208,12 @@ const utils = {
     },
 
     /**
-     * 生成随机颜色
+     * 同一分类在记录列表、图例和图表里使用同一颜色。
      */
-    randomColor() {
-        const colors = ['#4A90D9', '#5CB85C', '#F5A623', '#D9534F', '#5BC0DE',
-                        '#9B59B6', '#E67E22', '#1ABC9C'];
-        return colors[Math.floor(Math.random() * colors.length)];
+    categoryColor(name) {
+        return ({
+            '学习': '#a56452', '读书': '#92764f', '运动': '#b38254', '编程': '#68615f',
+            '娱乐': '#a46b78', '社交': '#bd8c79', '工作': '#81765d',
+        })[name] || '#78726c';
     }
 };

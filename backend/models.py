@@ -19,6 +19,8 @@ def init_db():
     """初始化数据库：创建所有表（如果不存在）"""
     conn = get_db()
     cursor = conn.cursor()
+    cursor.execute("CREATE TABLE IF NOT EXISTS instance_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    cursor.execute("INSERT OR IGNORE INTO instance_keys VALUES ('jwt', lower(hex(randomblob(32))))")
 
     # ========== 用户表 ==========
     cursor.execute("""
@@ -28,9 +30,19 @@ def init_db():
             password_hash TEXT   NOT NULL,
             level       INTEGER DEFAULT 1,
             exp         INTEGER DEFAULT 0,
+            is_admin    INTEGER DEFAULT 0,
             created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS client_sessions (
+            token_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            expires_at INTEGER NOT NULL
+        )
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_client_expiry ON client_sessions(expires_at)")
 
     # ========== 时间记录表 ==========
     # 柳比歇夫时间统计法的核心数据
@@ -70,7 +82,7 @@ def init_db():
         )
     """)
 
-    # ========== AI 对话历史表（双向链表结构） ==========
+    # 当前账号的对话记录
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS chat_history (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -94,6 +106,14 @@ def init_db():
         )
     """)
 
+    # Old builds could award ai_first for a canned report. Keep its row for history
+    # and show the badge only once the account has a provider-backed report.
+    cursor.execute("""
+        CREATE VIEW IF NOT EXISTS earned_achievements AS
+        SELECT a.* FROM achievements a WHERE a.badge_id <> 'ai_first' OR EXISTS (
+            SELECT 1 FROM ai_reports r WHERE r.user_id = a.user_id AND r.model IS NOT 'mock'
+        )
+    """)
     # 创建索引
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_time_records_user ON time_records(user_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_time_records_category ON time_records(user_id, category)")
@@ -101,6 +121,57 @@ def init_db():
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_pomodoro_user ON pomodoro_sessions(user_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_achievements_user ON achievements(user_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_chat_history_user ON chat_history(user_id)")
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS activity_intervals (
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            device_id TEXT NOT NULL,
+            id TEXT NOT NULL,
+            platform TEXT NOT NULL,
+            app TEXT NOT NULL,
+            title TEXT NOT NULL,
+            project TEXT NOT NULL,
+            start_ms INTEGER NOT NULL,
+            end_ms INTEGER NOT NULL CHECK (end_ms > start_ms),
+            PRIMARY KEY (user_id, device_id, id)
+        )
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_activity_range ON activity_intervals(user_id, end_ms, start_ms)")
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS activity_rules (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            platform TEXT NOT NULL,
+            app TEXT NOT NULL,
+            needle TEXT NOT NULL,
+            project TEXT NOT NULL,
+            UNIQUE(user_id, platform, app, needle)
+        )
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS daily_report_settings (
+            user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
+            model TEXT NOT NULL CHECK(model IN ('deepseek', 'gemini')),
+            start_day TEXT NOT NULL
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS daily_report_jobs (
+            user_id INTEGER NOT NULL REFERENCES daily_report_settings(user_id) ON DELETE CASCADE,
+            day TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('pending', 'running', 'complete', 'failed')),
+            sample_count INTEGER NOT NULL DEFAULT 0,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            lease_token TEXT,
+            lease_until INTEGER NOT NULL DEFAULT 0,
+            report_id INTEGER UNIQUE REFERENCES ai_reports(id) ON DELETE SET NULL,
+            error TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY(user_id, day)
+        )
+    """)
 
     conn.commit()
     conn.close()

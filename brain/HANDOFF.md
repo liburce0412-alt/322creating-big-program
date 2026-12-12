@@ -1,6 +1,8 @@
 ﻿# HANDOFF - CampusAI
 
-## Current State
+> Historical notes for the retired website. See [the current README](../README.md) for the Android and Windows clients, HTTPS API, deployment and tests.
+
+## State at the time of the original handoff
 - Website http://campus3ai.xyz/ homepage returns 200
 - Flask API returns 502 (c_bridge.py type hint issue) [DONE]
 - Git repo merged and pushed

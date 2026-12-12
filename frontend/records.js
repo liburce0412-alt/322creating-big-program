@@ -1,141 +1,197 @@
-// records.js —— 时间记录 CRUD（前后端联调版）
-if (!localStorage.getItem("campus_token")) { window.location.href = "/login.html"; }
+// 时间记录列表与手动增删改，共用后端账户和分页数据。
+const pageSize = 20;
+let currentPage = 1;
+let currentCategory = '';
+let keyword = '';
+let selectedRecord = null;
+let loadVersion = 0;
 
-let records = [];
-let currentCategory = "";
+const recordStatus = document.getElementById('records-status');
+const recordList = document.getElementById('records-list');
+const recordBody = document.getElementById('records-body');
+const deleteButton = document.getElementById('btn-delete');
+const editButton = document.getElementById('btn-edit');
+const modal = document.getElementById('modal-overlay');
+const categoryInput = document.getElementById('input-category');
 
-const recordList = document.getElementById("recordList");
-const filterTabs = document.getElementById("filterTabs");
-const searchInput = document.getElementById("searchInput");
-
-function getToken() {
-    return localStorage.getItem("campus_token");
+function selectRecord(record) {
+    selectedRecord = record;
+    deleteButton.disabled = !record;
+    editButton.disabled = !record;
 }
 
-async function fetchWithAuth(url, options = {}) {
-    const token = getToken();
-    if (token) {
-        options.headers = { ...options.headers, "Authorization": "Bearer " + token };
-    }
-    const resp = await fetch(url, options);
-    if (!resp.ok) {
-        const err = new Error("API Error: " + resp.status);
-        if (resp.status === 401) { localStorage.removeItem("campus_token"); window.location.href = "/login.html"; }
-        throw err;
-    }
-    return resp.json();
+function showRecordStatus(message) {
+    selectRecord(null);
+    recordBody.replaceChildren();
+    recordList.hidden = true;
+    recordStatus.textContent = message;
+    recordStatus.hidden = false;
 }
 
-async function fetchRecords() {
+async function loadRecords(page = currentPage) {
+    const version = ++loadVersion;
+    currentPage = page;
+    showRecordStatus('正在读取时间记录…');
     try {
-        const params = new URLSearchParams();
-        if (currentCategory) params.append("category", currentCategory);
-        const data = await fetchWithAuth("/api/time-records?" + params.toString());
-        records = data.records || [];
-    } catch (e) {
-        console.error("Failed to load records:", e);
-        records = [];
+        let records;
+        let total;
+        if (keyword) {
+            const data = await api.search(keyword);
+            if (version !== loadVersion) return;
+            const matches = currentCategory
+                ? data.results.filter(record => record.category === currentCategory)
+                : data.results;
+            total = matches.length;
+            records = matches.slice((page - 1) * pageSize, page * pageSize);
+        } else {
+            const data = await api.getTimeRecords({ page, limit: pageSize, category: currentCategory });
+            if (version !== loadVersion) return;
+            records = data.records;
+            total = data.total;
+        }
+        if (!Array.isArray(records) || !Number.isInteger(total)) throw new Error('记录数据格式有误');
+
+        const pages = Math.max(1, Math.ceil(total / pageSize));
+        if (page > pages) return loadRecords(pages);
+        if (!records.length) {
+            showRecordStatus(keyword || currentCategory ? '没有符合条件的记录' : '还没有时间记录');
+            return;
+        }
+        renderRecords(records);
+        renderPagination(page, pages);
+        recordStatus.hidden = true;
+        recordList.hidden = false;
+    } catch (error) {
+        if (version === loadVersion) showRecordStatus('时间记录读取失败，请点击刷新重试。' + error.message);
     }
-    renderRecords();
 }
 
-function renderRecords() {
-    recordList.innerHTML = "";
-    if (records.length === 0) {
-        recordList.innerHTML = "<div class=\"empty-state\"><i class=\"fas fa-clock\" style=\"font-size:48px;opacity:0.3;\"></i><p>暂无记录</p></div>";
+function renderRecords(records) {
+    for (const record of records) {
+        const row = recordBody.insertRow();
+        const category = document.createElement('span');
+        category.className = 'record-category';
+        category.textContent = record.category;
+        const color = utils.categoryColor(record.category);
+        category.style.color = color;
+        category.style.backgroundColor = color + '20';
+        row.insertCell().append(category);
+        row.insertCell().textContent = record.description || '—';
+        row.insertCell().textContent = record.duration_min + ' 分钟';
+        row.insertCell().textContent = utils.timeAgo(record.created_at);
+
+        const choice = document.createElement('input');
+        choice.type = 'radio';
+        choice.name = 'selected-record';
+        choice.setAttribute('aria-label', '选择记录 ' + record.id);
+        choice.onchange = () => selectRecord(record);
+        row.insertCell().append(choice);
+        row.onclick = () => {
+            choice.checked = true;
+            selectRecord(record);
+        };
+    }
+}
+
+function renderPagination(page, pages) {
+    const pagination = document.getElementById('pagination');
+    pagination.replaceChildren();
+    if (pages === 1) return;
+    const button = (label, target) => {
+        const element = document.createElement('button');
+        element.className = 'btn btn-outline btn-sm';
+        element.textContent = label;
+        element.disabled = target < 1 || target > pages;
+        element.onclick = () => loadRecords(target);
+        return element;
+    };
+    pagination.append(button('上一页', page - 1), '第 ' + page + ' / ' + pages + ' 页', button('下一页', page + 1));
+}
+
+function openForm(record) {
+    categoryInput.querySelector('[data-extra-category]')?.remove();
+    if (record && !Array.from(categoryInput.options).some(option => option.value === record.category)) {
+        const option = new Option(record.category, record.category);
+        option.dataset.extraCategory = '';
+        categoryInput.add(option);
+    }
+    document.getElementById('edit-id').value = record?.id ?? '';
+    document.getElementById('modal-title').textContent = record ? '编辑时间记录' : '添加时间记录';
+    categoryInput.value = record?.category ?? '';
+    document.getElementById('input-description').value = record?.description ?? '';
+    document.getElementById('input-duration').value = record?.duration_min ?? '';
+    modal.style.display = 'flex';
+}
+
+async function saveRecord() {
+    const duration = Number(document.getElementById('input-duration').value);
+    if (!categoryInput.value || !Number.isInteger(duration) || duration <= 0) {
+        utils.toast('请选择类别并输入有效的分钟数', 'error');
         return;
     }
-    records.forEach(function(rec) {
-        const card = document.createElement("div");
-        card.className = "record-card";
-        card.innerHTML = [
-            "<div class=\"record-info\">",
-            "<span class=\"category-badge " + rec.category + "\">" + rec.category + "</span>",
-            "<span class=\"record-desc\">" + (rec.description || "-") + "</span>",
-            "<span class=\"record-time\">" + rec.duration_min + "分钟 · " + new Date(rec.created_at).toLocaleString() + "</span>",
-            "</div>",
-            "<div class=\"record-actions\">",
-            "<button class=\"btn btn-sm btn-danger delete-btn\" data-id=\"" + rec.id + "\"><i class=\"fas fa-trash\"></i></button>",
-            "</div>"
-        ].join("");
-        recordList.appendChild(card);
-    });
-    document.querySelectorAll(".delete-btn").forEach(function(btn) {
-        btn.addEventListener("click", async function(e) {
-            await deleteRecord(e.currentTarget.dataset.id);
-        });
-    });
+    const id = document.getElementById('edit-id').value;
+    const record = {
+        category: categoryInput.value,
+        description: document.getElementById('input-description').value.trim(),
+        duration_min: duration
+    };
+    const saveButton = document.getElementById('btn-save');
+    saveButton.disabled = true;
+    try {
+        if (id) await api.put('/time-records/' + id, record);
+        else await api.addTimeRecord(record);
+        modal.style.display = 'none';
+        utils.toast(id ? '记录已更新' : '记录已添加', 'success');
+        await loadRecords(id ? currentPage : 1);
+    } catch (error) {
+        utils.toast('保存失败。' + error.message, 'error');
+    } finally {
+        saveButton.disabled = false;
+    }
 }
 
-async function deleteRecord(id) {
+async function deleteSelectedRecord() {
+    if (!selectedRecord || !confirm('确定删除所选记录？')) return;
+    deleteButton.disabled = true;
     try {
-        await fetchWithAuth("/api/time-records/" + id, { method: "DELETE" });
-        showGlobalAlert("删除成功", "success");
-    } catch (e) {
-        showGlobalAlert("删除失败: " + e.message, "error");
+        await api.deleteTimeRecord(selectedRecord.id);
+        utils.toast('记录已删除', 'success');
+        await loadRecords();
+    } catch (error) {
+        utils.toast('删除失败。' + error.message, 'error');
+        deleteButton.disabled = !selectedRecord;
     }
-    fetchRecords();
 }
 
-document.getElementById("recordForm").addEventListener("submit", async function(e) {
-    e.preventDefault();
-    const category = document.getElementById("category").value;
-    const description = document.getElementById("description").value.trim();
-    const duration = document.getElementById("duration").value;
-    if (!category || !description || !duration) return;
-    try {
-        await fetchWithAuth("/api/time-records", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ category: category, description: description, duration_min: parseInt(duration) })
-        });
-        showGlobalAlert("记录添加成功", "success");
-    } catch (e) {
-        showGlobalAlert("添加失败: " + e.message, "error");
-    }
-    document.getElementById("recordForm").reset();
-    fetchRecords();
-});
+function initRecords() {
+    if (!auth.requireLogin()) return;
 
-filterTabs.addEventListener("click", function(e) {
-    if (e.target.classList.contains("filter-tab")) {
-        currentCategory = e.target.dataset.category;
-        document.querySelectorAll(".filter-tab").forEach(function(t) { t.classList.remove("active"); });
-        e.target.classList.add("active");
-        fetchRecords();
+    const searchInput = document.getElementById('search-input');
+    function search() {
+        keyword = searchInput.value.trim();
+        loadRecords(1);
     }
-});
-
-document.getElementById("searchBtn").addEventListener("click", async function() {
-    const q = searchInput.value.trim();
-    if (!q) return;
-    try {
-        const data = await fetchWithAuth("/api/search?q=" + encodeURIComponent(q));
-        records = data.results || [];
-    } catch (e) {
-        records = [];
+    document.getElementById('btn-search').onclick = search;
+    searchInput.onkeydown = event => { if (event.key === 'Enter') search(); };
+    document.getElementById('btn-refresh').onclick = () => loadRecords();
+    document.getElementById('btn-add').onclick = () => openForm();
+    editButton.onclick = () => openForm(selectedRecord);
+    deleteButton.onclick = deleteSelectedRecord;
+    document.getElementById('btn-save').onclick = saveRecord;
+    document.getElementById('btn-cancel').onclick = () => { modal.style.display = 'none'; };
+    modal.onclick = event => { if (event.target === modal) modal.style.display = 'none'; };
+    const tabs = document.querySelectorAll('#filter-tabs .filter-tab');
+    for (const tab of tabs) {
+        tab.onclick = () => {
+            currentCategory = tab.dataset.cat;
+            for (const item of tabs) {
+                item.classList.toggle('active', item === tab);
+                item.setAttribute('aria-pressed', String(item === tab));
+            }
+            loadRecords(1);
+        };
     }
-    renderRecords();
-});
+    loadRecords(1);
+}
 
-document.getElementById("undoBtn").addEventListener("click", async function() {
-    try {
-        await fetchWithAuth("/api/time-records/undo", { method: "POST" });
-        showGlobalAlert("撤销成功", "success");
-    } catch (e) {
-        showGlobalAlert("撤销失败: " + e.message, "error");
-    }
-    fetchRecords();
-});
-
-document.getElementById("redoBtn").addEventListener("click", async function() {
-    try {
-        await fetchWithAuth("/api/time-records/redo", { method: "POST" });
-        showGlobalAlert("重做成功", "success");
-    } catch (e) {
-        showGlobalAlert("重做失败: " + e.message, "error");
-    }
-    fetchRecords();
-});
-
-fetchRecords();
+document.addEventListener('DOMContentLoaded', initRecords);

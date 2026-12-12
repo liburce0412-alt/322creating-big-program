@@ -1,0 +1,23 @@
+[Unit]
+Description=CampusAI Pearl daily reports
+After=network-online.target
+
+[Service]
+User=pearl-activity
+Group=pearl-activity
+StateDirectory=pearl-activity
+StateDirectoryMode=0700
+WorkingDirectory=/opt/pearl-activity/current/backend
+Environment=PYTHONPATH=/opt/pearl-activity/current/vendor
+Environment=CAMPUS_DATABASE=/var/lib/pearl-activity/campus.db
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=-/etc/pearl-activity.env
+Type=oneshot
+ExecStart=/usr/bin/python3 daily_reports.py --once
+TimeoutStartSec=15min
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+MemoryMax=128M

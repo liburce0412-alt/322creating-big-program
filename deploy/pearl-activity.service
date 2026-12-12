@@ -1,0 +1,26 @@
+[Unit]
+Description=CampusAI Pearl activity API
+After=network-online.target
+
+[Service]
+User=pearl-activity
+Group=pearl-activity
+StateDirectory=pearl-activity
+StateDirectoryMode=0700
+WorkingDirectory=/opt/pearl-activity/current/backend
+Environment=PYTHONPATH=/opt/pearl-activity/current/vendor
+Environment=CAMPUS_DATABASE=/var/lib/pearl-activity/campus.db
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=-/etc/pearl-activity.env
+ExecStart=/usr/bin/python3 -m gunicorn --bind 127.0.0.1:52861 --workers 1 --threads 3 --timeout 75 --graceful-timeout 45 app:app
+Restart=on-failure
+RestartSec=5
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

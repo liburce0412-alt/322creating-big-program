@@ -7,19 +7,12 @@ time_routes.py —— 时间记录 CRUD + 统计 API
   GET    /api/time-records        — 获取时间记录列表（分页、筛选）
   DELETE /api/time-records/<id>   — 删除记录
   GET    /api/time-records/stats  — 时间统计汇总
-  POST   /api/time-records/undo   — 撤销（栈）
-  POST   /api/time-records/redo   — 重做（栈）
 """
 from flask import Blueprint, request, jsonify, g
 from auth import login_required
 from models import get_db
 
 time_bp = Blueprint("time", __name__)
-
-# 撤销/重做栈（内存中，gunicorn -w 1 单进程安全）
-_undo_stack = []
-_redo_stack = []
-
 
 @time_bp.route("/time-records", methods=["POST"])
 @login_required
@@ -49,15 +42,6 @@ def add_time_record():
         (g.user_id, category, description, duration_min)
     )
     record_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
-    # 推入撤销栈
-    _undo_stack.append({
-        "id": record_id,
-        "user_id": g.user_id,
-        "category": category,
-        "description": description,
-        "duration_min": duration_min
-    })
-
     # 添加经验
     from auth import add_exp
     from config import EXP_PER_RECORD
@@ -129,9 +113,20 @@ def get_time_records():
     })
 
 
-@time_bp.route("/time-records/<int:record_id>", methods=["PUT"])
+@time_bp.route("/time-records/<int:record_id>", methods=["PUT", "DELETE"])
 @login_required
 def update_time_record(record_id):
+    if request.method == "DELETE":
+        db = get_db()
+        record = db.execute("SELECT id FROM time_records WHERE id = ? AND user_id = ?", (record_id, g.user_id)).fetchone()
+        if not record:
+            db.close()
+            return jsonify({"error": "记录不存在"}), 404
+        db.execute("DELETE FROM time_records WHERE id = ?", (record_id,))
+        db.commit()
+        db.close()
+        return jsonify({"message": "记录已删除", "id": record_id})
+
     data = request.get_json(silent=True) or {}
     category = (data.get("category") or "").strip()
     description = (data.get("description") or "").strip()
@@ -152,23 +147,7 @@ def update_time_record(record_id):
     return jsonify({"message": "\u8bb0\u5f55\u5df2\u66f4\u65b0", "id": record_id})
 
 
-@time_bp.route("/time-records/<int:record_id>", methods=["DELETE"])
-@login_required
-def delete_time_record(record_id):
-    """删除时间记录"""
-    db = get_db()
-    record = db.execute(
-        "SELECT id FROM time_records WHERE id = ? AND user_id = ?",
-        (record_id, g.user_id)
-    ).fetchone()
-    if not record:
-        db.close()
-        return jsonify({"error": "记录不存在"}), 404
 
-    db.execute("DELETE FROM time_records WHERE id = ?", (record_id,))
-    db.commit()
-    db.close()
-    return jsonify({"message": "记录已删除", "id": record_id})
 
 
 @time_bp.route("/time-records/stats", methods=["GET"])
@@ -219,31 +198,3 @@ def get_time_stats():
         "by_category": [dict(r) for r in by_category],
         "by_date": [dict(r) for r in by_date]
     })
-
-
-@time_bp.route("/time-records/undo", methods=["POST"])
-@login_required
-def undo_record():
-    """
-    撤销最近的时间记录（使用 C 模块栈管理）
-    👤 李恩琪+余欣泽：对接 C 模块 stack
-    """
-    from c_bridge import call_c_module
-    result = call_c_module("stack", "pop")
-    if result.get("status") == "ok":
-        return jsonify({"message": "撤销成功", "record": result.get("result")})
-    return jsonify({"error": "没有可撤销的记录"}), 400
-
-
-@time_bp.route("/time-records/redo", methods=["POST"])
-@login_required
-def redo_record():
-    """
-    重做刚才撤销的记录
-    👤 李恩琪+余欣泽：对接 C 模块 stack
-    """
-    from c_bridge import call_c_module
-    result = call_c_module("stack", "redo_pop")
-    if result.get("status") == "ok":
-        return jsonify({"message": "重做成功", "record": result.get("result")})
-    return jsonify({"error": "没有可重做的记录"}), 400

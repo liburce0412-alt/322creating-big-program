@@ -1,0 +1,17 @@
+<resources>
+    <style name="Theme.Pearl" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#994A39</item>
+        <item name="android:textColorPrimary">#38332F</item>
+        <item name="android:textColorSecondary">#665A52</item>
+        <item name="android:windowBackground">#F9F6F1</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:alertDialogTheme">@style/Theme.Pearl.Dialog</item>
+    </style>
+    <style name="Theme.Pearl.Dialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#994A39</item>
+        <item name="android:textColorPrimary">#38332F</item>
+    </style>
+</resources>

@@ -1,0 +1,63 @@
+.page-container { max-width: 1260px; }
+.page-header { display: flex; justify-content: space-between; align-items: end; gap: 12px; }
+.page-header h1 { color: #292932; font-size: clamp(1.8rem, 3.4vw, 3.1rem); letter-spacing: -.055em; }
+.page-header a { color: var(--pearl-accent); font-size: .9rem; white-space: nowrap; }
+.calendar-panel,.milestone-panel { border: 1px solid #fff; border-radius: 24px; padding: clamp(16px,2.2vw,30px); margin: 0 0 18px; background: linear-gradient(138deg,#ffffffee,#fcfafbd9 65%,#eef4f4db); box-shadow: inset 0 0 1px 1px #ece7eb,0 8px 28px #423a5010; }
+.panel-heading,.calendar-panel footer,.year-chooser,.legend { display: flex; gap: 8px; align-items: center; }
+.panel-heading,.calendar-panel footer { justify-content: space-between; }
+.panel-heading { margin-bottom: 20px; }
+.panel-heading h2 { margin: 0; color: #2b2c34; font-size: clamp(1.1rem,1.7vw,1.42rem); }
+.panel-heading p,.panel-heading > span,.calendar-panel footer { color: #595963; font-size: .82rem; }
+.panel-heading p { margin: 4px 0 0; }
+.year-chooser { padding: 3px; gap: 8px; border: 1px solid #dadce1; border-radius: 30px; background: linear-gradient(#fff,#f3f2f4); }
+.year-chooser strong { font-size: .84rem; font-variant-numeric: tabular-nums; }
+.year-chooser button { width: 32px; height: 32px; background: transparent; border: none; border-radius: 50%; color: #3c4144; font-size: 1.25rem; cursor: pointer; }
+.year-chooser button:hover:not(:disabled) { background: var(--pearl-accent-soft); }
+.year-chooser button:disabled { opacity: .3; cursor: default; }
+#calendar-data[hidden],#heat-retry[hidden] { display: none; }
+.calendar-layout { --cell: 15px; --gap: 3px; display: flex; gap: 7px; }
+#activity-heatmap { scroll-margin-top: calc(var(--navbar-h) + 12px); }
+.week-labels,.calendar-week { display: grid; grid-template-rows: 21px repeat(7,var(--cell)); gap: var(--gap); }
+.week-labels { grid-template-rows: repeat(7,var(--cell)); margin-top: calc(21px + var(--gap)); color: #66646f; font-size: .6rem; align-items: center; }
+.calendar-scroll { position: relative; overflow-x: auto; scrollbar-width: thin; padding: 0 3px 7px; min-width: 0; }
+#calendar-weeks { display: flex; gap: var(--gap); width: max-content; }
+.calendar-week { flex: 0 0 var(--cell); }
+.month-label { font-size: .63rem; color: #686673; width: 0; white-space: nowrap; align-self: end; padding-bottom: 1px; }
+.day-cell,.legend i { display: block; width: var(--cell); height: var(--cell); border-radius: 3px; box-shadow: inset 0 0 0 1px #48526022; }
+.day-cell.outside { visibility: hidden; }
+.day-cell.future { background: #f3f4f6; box-shadow: inset 0 0 0 1px #e9e9ee; }
+.day-cell[aria-current] { outline: 1px solid var(--pearl-ink); }
+.day-cell:is(:hover,:focus-visible):any-link { outline: 2px solid var(--pearl-accent); outline-offset: 1px; z-index: 1; }
+[data-level="0"] { background: #ece8e4; }
+[data-level="1"] { background: #f1cdbc; }
+[data-level="2"] { background: #e1a48c; }
+[data-level="3"] { background: #c87f66; }
+[data-level="4"] { background: #9b5140; }
+.calendar-panel footer { margin-top: 9px; flex-wrap: wrap; }
+.legend { gap: 4px; font-size: .72rem; }
+.legend i { height: 12px; width: 12px; }
+#milestone-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(190px,1fr)); gap: 10px; }
+.milestone { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 13px 11px; border-radius: 14px; border: 1px solid #e3e4e9; background: #fafafc; }
+.milestone.unlocked { background: linear-gradient(120deg,#fff,#fbf4eb); border-color: #e4cbb9; }
+.milestone h3 { margin: 0 0 3px; font-size: .92rem; color: #4c4b57; }
+.milestone.unlocked h3 { color: #252b2b; }
+.milestone p,.badge-progress { font-size: .74rem; color: #62626c; margin: 0; line-height: 1.4; }
+.badge-progress { display: block; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.unlocked .badge-progress { color: var(--pearl-accent-deep); font-weight: 600; }
+.medal { position: relative; display: grid; place-items: center; width: 41px; height: 41px; flex-shrink: 0; background: linear-gradient(140deg,var(--first),var(--second)); border-radius: 50%; opacity: .56; }
+.medal::before { content: ""; position: absolute; inset: 2px; background: #f5f5fae3; border-radius: inherit; clip-path: inherit; }
+.medal[data-sides="6"] { border-radius: 0; clip-path: polygon(50% 0,94% 25%,94% 75%,50% 100%,6% 75%,6% 25%); }
+.medal[data-sides="8"] { border-radius: 0; clip-path: polygon(50% 0,85% 15%,100% 50%,85% 85%,50% 100%,15% 85%,0 50%,15% 15%); }
+.unlocked .medal { opacity: 1; }
+.unlocked .medal::before { background: #ffffff4a; }
+.medal svg { position: relative; width: 56%; fill: none; stroke: #454759; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round; }
+#level-card { margin-top: 18px; }
+@media (max-width:620px) {
+    .page-header { align-items: start; }
+    .page-header a { margin-top: 6px; font-size: .78rem; }
+    .calendar-panel,.milestone-panel { border-radius: 17px; }
+    .calendar-layout { --cell: 17px; --gap: 3px; }
+    #milestone-grid { grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 6px; }
+    .milestone { flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .badge-card { transition: none; } }

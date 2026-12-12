@@ -2,9 +2,9 @@
 
 <div align="center">
 
-**AI 驱动的校园时间管理平台** — 记录学习时间、追踪番茄钟、解锁成就、生成 AI 分析报告
+**校园活动时间线** · 自动记录 Windows 与 Android 活动，按项目和课程统计投入，在玻璃球 AI 页回顾一天。
 
-[![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)]()
+[![Python](https://img.shields.io/badge/Python-3.12%20%7C%203.13-3776AB?logo=python&logoColor=white)]()
 [![Flask](https://img.shields.io/badge/Flask-3.1-000?logo=flask&logoColor=white)]()
 [![SQLite](https://img.shields.io/badge/SQLite-WAL%20mode-003B57?logo=sqlite&logoColor=white)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
@@ -16,6 +16,8 @@
 
 ---
 
+[开题报告 PPTX](docs/presentations/CampusAI-开题报告.pptx) · [演示答辩 PPTX](docs/presentations/CampusAI-演示答辩.pptx) · [同步服务健康检查](https://campusai.campus3ai.xyz/pearl/api/health)
+
 ## 📋 目录
 
 - [项目简介](#项目简介)
@@ -25,7 +27,7 @@
 - [快速开始](#快速开始)
 - [API 文档](#api-文档)
 - [数据库设计](#数据库设计)
-- [C 模块集成](#c-模块集成)
+- [C 课程代码](#c-课程代码)
 - [前端设计系统](#前端设计系统)
 - [开发指南](#开发指南)
 - [部署指南](#部署指南)
@@ -37,14 +39,16 @@
 
 ## 项目简介
 
-CampusAI 校园达人是一个面向大学生的时间管理与学习效率提升平台。它结合了**柳比歇夫时间统计法**（时间记录）、**番茄工作法**（专注计时）、**游戏化成就系统**（勋章激励）和 **AI 分析报告**（DeepSeek 驱动），帮助用户深入了解自己的时间使用模式。
+CampusAI 校园达人是面向小组的独立活动记录工具。在 Android 或 Windows 客户端登录后，可以开始和暂停本机记录，也可以查看两端合并的时间线、项目周报、年度热力图和成就，或打开 AI 对话。手工记录和番茄钟保留各自的统计口径。
 
-### 设计理念
+### 先开始记录
 
-- **记录即觉察** — 每一次时间记录都是一次自我认知
-- **专注可量化** — 番茄钟让专注变成可追踪的数据
-- **数据驱动成长** — AI 分析揭示时间黑洞和优化空间
-- **性能优先** — 核心数据结构用 C 实现，Python subprocess 调用，兼顾开发效率和运行速度
+1. 在客户端注册，另一端用同一账号登录。新安装默认连接 `https://campusai.campus3ai.xyz/pearl`，已经设置过的客户端会沿用原服务地址。需要切换服务时先同步待传记录，再退出重登。
+2. 每台设备分别点「开始记录」。手机按提示授予使用情况访问，按需选择可读取标题的应用。电脑锁屏、休眠和持续闲置时停止累计。
+3. 回到「时间线」查看最新活动，用应用筛选框缩小范围。点「设备」中的应用可直接回看对应片段。周报按项目或日期追溯。
+4. 想用 AI 时，在「AI 洞察」的模型设置里填写个人密钥。当前线上服务没有共享模型密钥，自动日报保持关闭。个人请求会经同步服务发送到所选模型，可能包括应用名、标题和记录摘要。
+
+自动采集记录设备活动时段，不能直接衡量专注程度。Android 的后台周期由系统安排，回到客户端会主动补采。两端按事件标识重试，按时间区间合并设备间重叠的部分。
 
 ---
 
@@ -56,8 +60,8 @@ CampusAI 校园达人是一个面向大学生的时间管理与学习效率提�
 
 - **CRUD 操作** — 新增、编辑、删除、列表查询，支持分页
 - **分类管理** — 学习/读书/运动/编程/娱乐/社交/工作/其他，颜色编码
-- **关键词搜索** — 基于 KMP 算法的全文搜索（C 模块实现），降级到 SQL LIKE
-- **撤销/重做** — 行级选中，撤销（删除）或重做（编辑），`created_at` 保持不变
+- **关键词搜索** — 在当前账号的描述和类别中查找文字。
+- **编辑和删除** — 编辑记录保留原来的 `created_at`。
 - **实时统计** — 按类别汇总时长、按日期趋势、总记录数
 
 ### 🍅 番茄钟
@@ -71,7 +75,9 @@ CampusAI 校园达人是一个面向大学生的时间管理与学习效率提�
 
 ### 🏆 成就系统
 
-游戏化徽章体系，激励持续使用。
+Caesar 的 16 枚徽章沿用「第一束光」「初见山峰」「稳定节奏」等名称和几何外框，并使用客户端统一的暖色。连续活动在设备间取并集，记录器分批上传的同一段活动只计一次。专注类成就读已完成的番茄钟，手记类成就读实际填写的备注。年度热力图按北京时间零点分日，选中日期可打开当天时间线。
+
+原有账号勋章仍按下表解锁。
 
 | 徽章 | 触发条件 |
 |------|---------|
@@ -88,36 +94,32 @@ CampusAI 校园达人是一个面向大学生的时间管理与学习效率提�
 
 ### 🤖 AI 智能分析
 
-调用 DeepSeek API 生成个性化时间管理报告。
+玻璃球使用 Caesar 的光谱着色器、场景背景和对话布局。模型接收当前账号的活动片段、项目用时、手工记录和专注统计。
 
-- **模型选择** — DeepSeek / Gemini / Mock 模式
-- **分析维度** — 时间概览、模式识别、优化建议、下周目标、鼓励寄语
-- **历史报告** — 所有报告持久化存储，支持回顾
-- **AI 对话** — 内置聊天助手，回答时间管理相关问题
-- **API Key 管理** — 支持服务器预配置或用户手动输入保存
+- **模型选择** — DeepSeek 或 Gemini。
+- **历史与对话** — 模型实际返回内容后，按账号保存报告或完整一轮对话。已标记为演示的旧报告从历史列表中排除。
+- **模型配置** — 支持服务器环境变量和客户端模型设置中的个人密钥。手动请求使用当前所选供应商。缺少密钥、超时和上游拒绝会显示各自的状态。
 
-### ⚡ C 模块加速
+### 原有数据结构练习
 
-核心数据结构和算法由 C 语言实现，通过 `subprocess` 调用 JSON 协议通信。
+原项目的数据结构练习位于 `c_lib/`。两个客户端通过 Flask 和 SQLite 读写活动。
 
 | 模块 | 用途 | 算法 |
 |------|------|------|
 | hash_table | 用户/记录快速查询 | 哈希表 |
-| linked_list | AI 对话历史存储 | 双向链表 |
-| queue | AI 请求排队 | FIFO 队列 |
-| stack | 撤销/重做 | LIFO 栈 |
-| kmp | 关键词搜索 | KMP 算法 |
+| linked_list | 独立链表操作 | 双向链表 |
+| queue | 独立队列操作 | FIFO 队列 |
+| stack | 独立栈操作 | LIFO 栈 |
+| kmp | 独立字符串匹配操作 | KMP 算法 |
 | binary_search | 按时间排序 | 二分查找 |
 
-所有 C 模块都有 Python fallback 实现，确保即使 C 编译失败，系统仍可正常运行。
+命令行分发入口目前接入了 `queue`，其余练习保留源码。
 
-### 🎨 响应式 UI
+### 响应式界面
 
-- **暖陶色主题** — `--primary: #D4785C`，避免蓝紫渐变
-- **毛玻璃导航栏** — `backdrop-filter: blur(12px)` 毛玻璃效果
-- **全设备适配** — 桌面/平板/手机三断点
-- **微交互动效** — hover 上浮、聚焦光晕、toast 弹出动画
-- **触摸友好** — 所有控件 `min-height: 44px`
+- 两端共用暖白珠光底图、石墨文字、珊瑚色主按钮和录制状态。手机顶部可直接打开 AI，「更多」可以进入成就和记录设置。
+- Glisse 提供时间线的日期控件、视图切换和详情面板。桌面并排展示活动与详情，手机点开活动时从底部展开详情。
+- AI 玻璃球沿用 Caesar 的黑银镜面、折射和动态波纹，球芯高光随波纹呈现珊瑚色和香槟色。年度热力图的日期可以直接打开当天的活动。
 
 ---
 
@@ -127,9 +129,9 @@ CampusAI 校园达人是一个面向大学生的时间管理与学习效率提�
 
 | 技术 | 版本 | 用途 |
 |------|------|------|
-| Python | 3.14 | 主语言 |
-| Flask | 3.1 | Web 框架 |
-| Gunicorn | 26.0 | WSGI 服务器 |
+| Python | 3.12（部署）与 3.13（本地） | 主语言 |
+| Flask | 3.1.3 | Web 框架 |
+| Gunicorn | 27.0.1 | WSGI 服务器 |
 | SQLite | 3.x | 数据库（WAL 模式） |
 | PyJWT | 2.x | JWT 认证 |
 | requests | 2.x | AI API 调用 |
@@ -140,75 +142,34 @@ CampusAI 校园达人是一个面向大学生的时间管理与学习效率提�
 |------|------|
 | 原生 HTML5 | 语义化标签 |
 | CSS3 | 自定义属性（变量）、Grid/Flexbox、毛玻璃 |
-| Vanilla JS | ES6+、async/await、fetch |
-| Font Awesome | 6.0 图标库 |
+| Vanilla JS | 通过消息桥调用原生网络和采集操作 |
+| Android WebView / Windows WebView2 | 从安装包加载界面，系统层负责授权和活动采集 |
+| React 与 Glisse | 时间线与详情控件，构建产物随仓库提供 |
+| WebGL | Caesar 光谱玻璃球 |
 
 ### 基础设施
 
 | 组件 | 说明 |
 |------|------|
-| Nginx | 反向代理 + 静态文件服务 |
-| C (campus_lib) | 数据结构模块，subprocess 通信 |
+| Nginx | 可选的 API 反向代理 |
+| C (campus_lib) | 独立课程练习 |
 | SQLite WAL | Write-Ahead Logging 支持并发读写 |
 
 ---
 
 ## 系统架构
 
-```
-┌──────────────────────────────────────────────────────────┐
-│                    用户浏览器                              │
-│  (Chrome / Safari / Edge / 移动端)                       │
-└────────────────────────┬─────────────────────────────────┘
-                         │ HTTPS :80
-                         ▼
-┌──────────────────────────────────────────────────────────┐
-│                     Nginx                                 │
-│  ├── 静态文件: /var/www/campus3ai.xyz/frontend/           │
-│  └── 反向代理: /api/ → http://127.0.0.1:5000/             │
-└────────────────────────┬─────────────────────────────────┘
-                         │ HTTP :5000
-                         ▼
-┌──────────────────────────────────────────────────────────┐
-│              Gunicorn + Flask (Python 3.14)               │
-│                                                           │
-│  app.py — 主入口 + 蓝图注册 + 错误处理                     │
-│  ├── auth.py — JWT 生成/验证 + 密码哈希 + 经验值系统       │
-│  ├── models.py — SQLite 初始化 + 6 张表 + 索引            │
-│  ├── config.py — 密钥/API Key/经验值/成就定义              │
-│  ├── routes/                                              │
-│  │   ├── auth_routes.py     — 注册/登录                   │
-│  │   ├── time_routes.py     — 时间记录 CRUD + 撤销/重做    │
-│  │   ├── pomodoro_routes.py — 番茄钟 + 成就检测            │
-│  │   ├── achievement_routes.py — 成就查询/用户信息         │
-│  │   ├── ai_routes.py       — AI 报告/对话/模型列表       │
-│  │   └── search_routes.py   — KMP 关键词搜索              │
-│  └── c_bridge.py — C 模块桥接 (subprocess + JSON 协议)    │
-└───────────┬──────────────────────────────┬────────────────┘
-            │                              │
-            ▼                              ▼
-┌──────────────────────┐    ┌──────────────────────────────┐
-│    SQLite (WAL 模式)  │    │  C 模块 (campus_lib)          │
-│  ├── users            │    │  ├── hash_table               │
-│  ├── time_records     │    │  ├── linked_list              │
-│  ├── pomodoro_sessions│    │  ├── queue                    │
-│  ├── achievements     │    │  ├── stack                    │
-│  ├── chat_history     │    │  ├── kmp                      │
-│  └── ai_reports       │    │  └── binary_search            │
-└──────────────────────┘    └──────────────────────────────┘
+```text
+Android 客户端（WebView + 系统使用记录 / 无障碍标题） ─┐
+                                                    ├─ /api/ → Flask → SQLite
+Windows 客户端（WebView2 + 前台窗口 / 控件标题）    ─┘            └→ AI 供应商
 ```
 
-### 数据流
-
-1. 用户操作 → 前端 fetch(`/api/...`) → Nginx → Gunicorn/Flask
-2. Flask 验证 JWT (`Authorization: Bearer <token>`)
-3. 业务逻辑 → SQLite 查询/写入
-4. 可选: C 模块调用 (subprocess, JSON stdin/stdout)
-5. JSON 响应 → Flask → Nginx → 前端渲染
+客户端从安装包加载同一套界面。原生层持有当前账号的登录凭据，负责记录状态、离线队列和 API 请求。两个设备用同一账号登录即可在任一端查看合并后的活动。Flask 提供数据和 AI 接口，界面随客户端更新。
 
 ### 请求/响应规范
 
-- 认证: `Authorization: Bearer <token>` (JWT, 72h 过期)
+- 认证: `Authorization: Bearer <token>`。原生客户端使用可单独撤销的设备会话，连续闲置 30 天过期。兼容 API 的 JWT 有效期为 72 小时。
 - 请求体: `Content-Type: application/json`
 - 响应格式: `{"key": value, ...}`
 - 错误格式: `{"error": "描述信息"}`
@@ -218,9 +179,11 @@ CampusAI 校园达人是一个面向大学生的时间管理与学习效率提�
 
 ## 快速开始
 
+使用线上同步服务时只需[打开客户端](#5-打开客户端)。以下安装步骤供自行运行后端的开发者使用。Windows 可直接在仓库根目录双击 `run.bat` 启动本地服务，首次启动会准备 Python 环境和依赖。
+
 ### 环境要求
 
-- Python 3.13+
+- Python 3.10 及以上，已验证 3.13
 - pip
 - gcc / make（可选，编译 C 模块）
 - Nginx（可选，生产部署）
@@ -242,7 +205,6 @@ pip install -r requirements.txt
 `requirements.txt` 包含:
 ```
 flask          — Web 框架
-flask-cors     — 跨域支持
 pyjwt          — JWT 令牌
 requests       — AI API HTTP 调用
 gunicorn       — WSGI 服务器 (生产环境)
@@ -254,7 +216,9 @@ gunicorn       — WSGI 服务器 (生产环境)
 python app.py
 ```
 
-访问 `http://localhost:5000`，健康检查端点返回 `{"status":"ok","message":"CampusAI API is running"}`。
+Windows 本机客户端可填 `http://127.0.0.1:5000`。手机与服务电脑处在同一局域网时填电脑的内网地址，例如 `http://192.168.1.10:5000`。公网服务使用 HTTPS。`/api/health` 用于验证服务连通性。
+
+配置了 `CAMPUS_SECRET` 的部署沿用原签名。其他实例首次启动会在自己的 SQLite 数据库里生成签名密钥，曾依赖旧源码默认签名的账号升级时需要重新登录。
 
 ### 4. 编译 C 模块（可选）
 
@@ -263,23 +227,23 @@ cd ../c_lib
 make clean && make
 ```
 
-编译产物 `campus_lib` 位于 `c_lib/` 目录。如果跳过此步，系统自动使用 Python fallback。
+这里构建的是独立的课程练习。运行活动记录服务只需安装后端依赖。
 
-### 5. 启动前端
+### 5. 打开客户端
 
-前端是纯静态 HTML，直接用浏览器打开 `frontend/index.html` 即可。
+- **Windows** 运行 `pwsh -File collectors/windows/build.ps1 -Package`，解压 `collectors/windows/build/CampusActivity-Windows-x64.zip` 并运行其中的 `CampusActivity.exe`。客户端使用系统的 Microsoft Edge WebView2 Runtime。首页「开始记录」采集前台应用和窗口标题。关闭窗口可收至托盘，在「更多 → 记录设置」可指定读取文档或选中标签标题的进程。锁屏、休眠间隔和连续闲置 3 分钟后会停止累计。
+- **Android** 安装 `PearlActivity-debug.apk`，在应用内登录同一账号，点「开始记录」并按系统提示允许使用情况访问。要读取可见标题，在「更多 → 记录设置」选择应用并开启无障碍服务。[Android 构建与权限设置](collectors/android/README.md)
+- **查看与分析** 在任一端点开时间线中的片段，可查看标题、设备、时段和重叠用时。把标题中的固定文字关联到项目或课程后，历史和后续匹配记录会一起归类。「周报」可以按项目查看每天的明细，「AI 洞察」可以对话或查看报告。
 
-生产环境推荐用 Nginx 提供静态文件服务（参考部署指南）。
+两个记录器都保存尚未确认的上传内容。服务器以账号、设备、事件 ID 识别重传。设备使用时间去重后计入热力图，按设备查看时各自保留完整时长。并行出现两个已知项目时显示「多项目并行」，缺少归属证据时显示「未归属」。
 
-### 6. 配置 DeepSeek API Key（可选）
+### 6. 配置 AI 分析
 
-```bash
-# 方式一：环境变量（推荐）
-export DEEPSEEK_API_KEY="sk-your-key-here"
+服务器可设 `DEEPSEEK_API_KEY` 或 `GEMINI_API_KEY`。个人密钥在 AI 页的模型设置中填写。模型未配置时仍可查看时间线、项目用时、热力图和成就进度。
 
-# 方式二：直接修改 config.py
-# DEEPSEEK_API_KEY = "sk-your-key-here"
-```
+在 AI 模型设置开启「自动日报」后，从开启当天起，服务会把已经结束且有活动的北京时间自然日交给所选模型。日报使用服务端密钥。迟到的活动更新同一份报告，失败详情可在设置中查看并重试。`run.bat` 或 `python backend/app.py` 会启动日报任务。使用 Gunicorn 时另外运行 `python backend/daily_reports.py`，单次处理可加 `--once`。
+
+默认模型是 `deepseek-flash` 和 `gemini-3.5-flash`，可分别通过 `DEEPSEEK_MODEL` 和 `GEMINI_MODEL` 指定同一供应商支持的模型。[DeepSeek 模型目录](https://api-docs.deepseek.com/quick_start/pricing/) · [Gemini 模型说明](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash)
 
 ---
 
@@ -320,6 +284,10 @@ Content-Type: application/json
   "user": {"id": 1, "username": "zhangsan", "level": 3, "exp": 120}
 }
 ```
+
+#### 原生会话与退出
+
+在注册或登录请求体附加 `"client_session": true`，返回的 `token` 当作不透明字符串使用。每台设备有独立会话，服务端只存令牌摘要。`POST /api/logout` 携带该设备的 Bearer 会话即可撤销当前会话，其他设备继续同步。离线退出先清除本机凭据，服务端会话在闲置期满前可能仍有效。
 
 ### 用户
 
@@ -391,19 +359,30 @@ DELETE /api/time-records/1
 Authorization: Bearer <token>
 ```
 
-#### 撤销（删除选中记录）
+#### 自动活动
+
+采集器使用登录返回的 Bearer token。起止时间为 UTC Unix 毫秒，区间包含起点、不含终点。
 
 ```http
-POST /api/time-records/undo
+POST /api/activity/events
 Authorization: Bearer <token>
+Content-Type: application/json
+
+{"events":[{"id":"s-041","device_id":"laptop-01","platform":"windows","app":"Code","title":"main.py - 课设 - Visual Studio Code","project":"课设","start_ms":1775005800000,"end_ms":1775005860000}]}
 ```
 
-#### 重做（编辑选中记录）
+返回 `accepted` 和 `duplicates`。整个批次校验后写入，已存在的事件 ID 携带冲突内容时返回 409。
 
-```http
-POST /api/time-records/redo
-Authorization: Bearer <token>
-```
+| 接口 | 用途 |
+| --- | --- |
+| `GET /api/activity/day?date=YYYY-MM-DD` | 按开始时间排列的活动、重叠时间、设备、项目及应用用时 |
+| `GET /api/activity/day?date=YYYY-MM-DD&include=project_timeline` | 按项目归属拆分并去重的活动区间及来源 |
+| `GET /api/activity/week?date=YYYY-MM-DD` | 周一至周日的逐日用时、每日项目明细、设备及应用统计 |
+| `GET /api/activity/heatmap?end=YYYY-MM-DD&days=91` | 连续 1 至 366 个北京时间自然日的去重用时 |
+| `POST /api/activity/rules` | 按平台、应用、标题固定部分归入项目 |
+| `DELETE /api/activity/rules/<id>` | 取消当前账号的规则 |
+
+日和周响应的 `by_app` 按用时降序列出 `app` 和 `total_ms`。同名应用的时间取并集，不同应用可能并行，因此不要把各行相加作为总时长。
 
 #### 获取统计
 
@@ -450,9 +429,14 @@ Authorization: Bearer <token>
 #### 生成 AI 报告
 
 ```http
-GET /api/ai/report?model=deepseek
+POST /api/ai/report
 Authorization: Bearer <token>
+Content-Type: application/json
+
+{"model":"deepseek"}
 ```
+
+报告和对话的 POST 请求可附带 `api_key`。旧版 `GET /api/ai/report?model=deepseek` 使用服务端配置。缺少模型密钥返回 503，上游错误返回 502，超时返回 504。
 
 #### 获取历史报告
 
@@ -468,7 +452,7 @@ POST /api/ai/chat
 Authorization: Bearer <token>
 Content-Type: application/json
 
-{"message": "帮我分析一下我的学习效率"}
+{"model":"gemini","message":"昨天的数据结构课设实际用了多久？"}
 ```
 
 ### 搜索
@@ -515,7 +499,7 @@ users (1) ──< ai_reports (N)
 |------|------|------|
 | id | INTEGER PK | 用户 ID |
 | username | TEXT UNIQUE | 用户名 |
-| password_hash | TEXT | SHA-256 哈希 |
+| password_hash | TEXT | scrypt 加盐哈希，旧 SHA-256 密码在验证成功后迁移 |
 | level | INTEGER DEFAULT 1 | 等级 |
 | exp | INTEGER DEFAULT 0 | 经验值 |
 | created_at | TIMESTAMP | 注册时间 |
@@ -576,33 +560,9 @@ users (1) ──< ai_reports (N)
 
 ---
 
-## C 模块集成
+## C 课程代码
 
-### 架构
-
-CampusAI 的核心数据结构用 C 实现，通过 `subprocess` 调用可执行文件 `campus_lib`，使用 stdin/stdout JSON 协议通信。
-
-```
-Python ──JSON──→ [subprocess] ──→ C 可执行文件
-Python ←─JSON── [subprocess] ←── C 可执行文件
-```
-
-### 通信协议
-
-```json
-// 请求格式
-{"module": "linked_list", "action": "append", "data": {"role": "user", "content": "hello"}}
-
-// 成功响应
-{"status": "ok", "result": {"id": 1, "size": 1}}
-
-// 错误响应
-{"status": "error", "error": "missing 'module' field"}
-```
-
-### Python Fallback
-
-每个 C 模块都有对应的 Python fallback 实现 (`c_bridge.py` 中的 `_python_fallback` 函数)。当 C 可执行文件不存在、不可执行、超时或返回错误时，自动降级到 Python 实现。
+`c_lib/main.c` 按命令行参数选择模块，从标准输入读 JSON。已接入的队列练习可从 `campus_lib queue` 运行。
 
 ### 编译
 
@@ -617,38 +577,15 @@ make clean && make
 
 ## 前端设计系统
 
-### 色彩体系
+共享样式和导航分别位于 `frontend/css/pearl-system.css` 和 `frontend/js/pearl-nav.js`。登录、手工记录、番茄钟和管理页与时间线使用同一套样式。Windows 和 Android 记录器内置同一幅珠光图案。
 
-```
---primary: #D4785C   暖陶色（主色，取代蓝色）
---primary-dark: #C06A4F
---primary-light: #FDF2EE
---accent: #E8B849    琥珀金（强调色）
---success: #7B9E6B   鼠尾草绿
---bg: #F8F6F4        暖灰白（背景）
---text: #2D2522      暖深灰（文字）
---border: #EDE8E4    暖灰（边框）
-```
-
-### 组件样式
-
-| 组件 | 风格 |
+| 元素 | 呈现方式 |
 |------|------|
-| 导航栏 | 毛玻璃 `backdrop-filter: blur(12px)`，固定顶部 |
-| 卡片 | 12px 圆角，暖调阴影 `rgba(45,37,34,0.06)` |
-| 按钮 | 10px 圆角，hover 上浮 + 阴影 |
-| 表单 | 聚焦 4px 光晕 `rgba(212,120,92,0.12)` |
-| Toast | 顶部滑入，3 秒自动消失 |
-| 表格 | 粘性表头，行 hover 高亮 |
-| 徽章 | pill 风格，`border-radius: 20px` |
-
-### 响应式断点
-
-| 断点 | 说明 |
-|------|------|
-| < 600px | 移动端：抽屉菜单，全宽按钮，隐藏用户名 |
-| 600-899px | 平板：双列网格 |
-| ≥ 900px | 桌面：完整导航，三列网格 |
+| 珠光背景 | `frontend/assets/pearl-scene.webp` 铺满视口，Glisse 与 AI 玻璃球使用同一张图 |
+| 文字与操作 | 石墨文字 `#2b2928`，次级文字 `#665f5c`，珊瑚陶色主操作 `#994b3b` |
+| 导航 | 顶部固定可见，主入口直接切页，「更多」打开手工工具、账号和管理入口 |
+| 面板 | 20px 基础圆角、半透明白色表面、细边框，提供键盘焦点样式 |
+| 手机 | 顶部提供账号导航、AI 和录制按钮，底部切换时间线、项目、设备或周报；点活动展开详情 |
 
 ---
 
@@ -660,12 +597,14 @@ make clean && make
 campus-ai/
 ├── backend/                # Flask 后端
 │   ├── app.py             # 主入口
-│   ├── auth.py            # JWT 认证 + 经验系统
-│   ├── c_bridge.py        # C 模块桥接
+│   ├── auth.py            # 设备会话、JWT 与经验系统
+│   ├── activity.py        # 活动区间和统计
+│   ├── daily_reports.py   # 日报任务
 │   ├── config.py          # 配置
 │   ├── models.py          # 数据库模型
 │   ├── routes/            # 路由
 │   │   ├── achievement_routes.py
+│   │   ├── activity_routes.py
 │   │   ├── ai_routes.py
 │   │   ├── auth_routes.py
 │   │   ├── pomodoro_routes.py
@@ -674,13 +613,17 @@ campus-ai/
 │   └── tests/             # 测试
 │       ├── smoke_test.py
 │       └── run.sh
-├── frontend/               # 静态前端
-│   ├── css/style.css      # 暖陶色主题样式
+├── collectors/             # Android WebView 和 Windows WebView2 客户端
+├── frontend/               # 编入两个客户端的共享界面
+│   ├── css/pearl-system.css # 客户端珠光主题与公共导航
+│   ├── css/style.css      # 手工工具与账号页面的布局
 │   ├── js/
+│   │   ├── client.js      # 原生消息桥与公开会话状态
 │   │   ├── api.js         # API 封装
 │   │   ├── auth.js        # 认证逻辑
 │   │   └── utils.js       # 工具函数
-│   ├── records.html       # 时间记录页
+│   ├── activity.html      # 自动时间线、项目、设备与周报
+│   ├── records.html       # 手工时间记录页
 │   ├── ai-report.html     # AI 报告页
 │   ├── dashboard.html     # 仪表盘
 │   ├── stats.html         # 统计页
@@ -688,7 +631,9 @@ campus-ai/
 │   ├── achievements.html  # 成就页
 │   ├── login.html         # 登录
 │   ├── register.html      # 注册
-│   └── profile.html       # 个人中心
+│   └── admin.html         # 管理后台
+├── deploy/                 # systemd 单元和 Nginx 片段
+├── docs/presentations/     # 开题与答辩演示文稿
 ├── c_lib/                  # C 模块
 │   ├── main.c            # 主入口 + JSON 解析
 │   ├── hash_table.c/h    # 哈希表
@@ -711,73 +656,31 @@ campus-ai/
 3. 在 `backend/app.py` 中注册蓝图
 4. 如有需要，在 `backend/models.py` 中添加数据库表
 5. 在前端 `frontend/js/api.js` 中添加 API 调用方法
-6. 运行 `python3 backend/tests/smoke_test.py` 验证
+6. 运行 `sh backend/tests/run.sh` 验证接口和自动日报
 
 ---
 
 ## 部署指南
 
-### 服务器要求
+服务器仅运行 API。Windows 和 Android 从安装包加载界面。线上服务地址为 `https://campusai.campus3ai.xyz/pearl`，例如客户端请求 `/api/health` 时访问 [HTTPS 健康检查](https://campusai.campus3ai.xyz/pearl/api/health)。使用自有服务器时支持根路径或 `/pearl`，本地开发地址见上文。
 
-- Alibaba Cloud Linux 3 / RHEL 8 / Ubuntu 22.04+
-- Python 3.13+
-- Nginx 1.20+
-- 1 核 1G 以上（推荐 2 核 2G）
-
-### Nginx 配置
-
-```nginx
-server {
-    listen 80;
-    server_name campus3ai.xyz;
-
-    root /var/www/campus3ai.xyz/frontend;
-    index index.html;
-
-    location / {
-        try_files $uri $uri/ =404;
-    }
-
-    location /api/ {
-        proxy_pass http://127.0.0.1:5000/;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    }
-}
-```
-
-### Gunicorn 启动
-
-```bash
-cd /root/backend
-python3 -m gunicorn -w 1 -b 0.0.0.0:5000 app:app \
-    --error-logfile /var/log/campus3ai/error.log \
-    --access-logfile /var/log/campus3ai/access.log \
-    --log-level warning --daemon
-```
+1. 在 Linux 上为服务创建无登录权限的系统用户和同名组 `pearl-activity`。准备独立版本目录，将 `backend/*.py`、`backend/routes/*.py` 和 `backend/requirements.txt` 按原结构放入。不要复制开发数据库、测试账号或本地密钥。
+2. 在版本目录下用 `python3 -m pip install --target vendor -r backend/requirements.txt` 安装依赖。将 `/opt/pearl-activity/current` 软链接指向已校验的版本目录。数据单独保存在 `/var/lib/pearl-activity/campus.db`。更新前用 SQLite 备份接口创建一致副本。
+3. 把 [API 单元](deploy/pearl-activity.service)、[日报单元](deploy/pearl-reports.service) 和 [定时器](deploy/pearl-reports.timer) 复制到 `/etc/systemd/system/`，执行 `systemctl daemon-reload` 和 `systemctl enable --now pearl-activity.service pearl-reports.timer`。先检查 `http://127.0.0.1:52861/api/health`。定时器每五分钟检查待执行任务。只有账号主动开启并配置了服务端模型的任务会调用供应商。
+4. 在 Nginx 的 `http` 上下文加载 [限流配置](deploy/pearl-limits.conf)，只在目标 HTTPS 站点的 `server` 中引入 [反向代理片段](deploy/pearl-location.conf)。测试通过后用 `nginx -t && systemctl reload nginx` 重载。核对公网健康检查、登录和事件读写，再验证同域原有路由。
+5. 可选配置文件为 `/etc/pearl-activity.env`，仅允许管理员读写。更改配置后重启 API，定时任务下一次运行时读取新配置。回滚程序时先停止定时器和正在执行的任务，再切换版本链接，核对数据库兼容性，重启服务并复查健康接口。
 
 ---
 
 ## 测试
 
 ```bash
-cd backend
-python3 tests/smoke_test.py
+sh backend/tests/run.sh
 ```
 
-烟雾测试覆盖:
+测试使用独立数据库和 Flask 测试客户端，覆盖账号、手工记录、番茄钟、跨端去重、幂等重传、跨午夜热力图、项目规则、徽章进度和 AI 供应商成功及失败路径。供应商响应由测试提供。
 
-1. ✅ 健康检查
-2. ✅ 用户注册
-3. ✅ 用户登录
-4. ✅ 获取用户信息
-5. ✅ 添加时间记录
-6. ✅ 查看时间记录
-7. ✅ 统计操作
-8. ✅ 获取成就
-9. ✅ 获取 AI 模型列表
-10. ✅ 生成 AI 报告
+Windows 可分别运行 `py -3.13 -X utf8 -B backend/tests/smoke_test.py` 和 `py -3.13 -X utf8 -B backend/tests/test_daily_reports.py`。托盘采集分段和离线队列用 `pwsh -File collectors/windows/build.ps1 -Test` 验证。内嵌登录、导航、设置和退出用 `-TestClient -TestServer http://127.0.0.1:端口` 对独立测试服务验证。Android 的构建和系统事件测试见[手机端说明](collectors/android/README.md)。
 
 ---
 

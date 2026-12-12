@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+    <meta name="theme-color" content="#f7f6f5">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>成就殿堂 - 校园达人 CampusAI</title>
+    <title>成就与热力图 · CampusAI</title>
     <link rel="stylesheet" href="css/style.css">
     <style>
         .badge-grid {
@@ -83,9 +84,6 @@
 
         /* 等级进度卡片 */
         .level-progress-card {
-            background: linear-gradient(135deg, var(--primary), #6C63FF);
-            color: #fff;
-            border-radius: var(--radius-lg);
             padding: 24px 20px;
             margin-bottom: 20px;
             text-align: center;
@@ -102,15 +100,11 @@
         }
 
         .level-progress-card .progress-bar {
-            background: rgba(255,255,255,0.3);
+            background: var(--pearl-accent-soft);
             margin: 14px auto;
             max-width: 400px;
             height: 14px;
             border-radius: 7px;
-        }
-
-        .level-progress-card .progress-fill {
-            background: linear-gradient(90deg, #FFD700, #FFA500);
         }
 
         .stats-row {
@@ -140,93 +134,117 @@
             opacity: 0.85;
         }
     </style>
+    <link rel="stylesheet" href="activity/achievements.css">
+    <link rel="stylesheet" href="css/pearl-system.css">
 </head>
 <body>
 
-<nav id="navbar"></nav>
+<header id="pearl-nav"></header>
 
 <div class="page-container">
-    <div class="page-header text-center">
-        <h1>🏆 成就殿堂</h1>
-        <p>每一次专注，都是通往大师的一步</p>
+    <div class="page-header">
+        <h1>成就与热力图</h1>
+        <a href="activity.html">打开活动时间线 →</a>
     </div>
+
+    <section class="calendar-panel" id="activity-heatmap" aria-labelledby="heat-heading">
+        <header class="panel-heading"><div><h2 id="heat-heading">自动活动热力图</h2>
+            <p id="calendar-summary" role="status">正在读取每日用时…</p></div>
+            <div class="year-chooser"><button type="button" id="year-prev" aria-label="上一年">‹</button>
+                <strong id="heat-year">—</strong><button type="button" id="year-next" aria-label="下一年">›</button></div>
+        </header>
+        <div id="calendar-data" hidden>
+            <div class="calendar-layout">
+                <div class="week-labels" aria-hidden="true"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>
+                <div class="calendar-scroll" id="calendar-scroll"><div id="calendar-weeks"></div></div>
+            </div>
+            <footer><span>北京时间 · 点击日期查看活动</span>
+                <span class="legend" aria-label="色阶为零、少于一小时、一至两小时、两至四小时、四小时及以上">少
+                    <i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i> 多</span></footer>
+        </div>
+        <button type="button" id="heat-retry" class="btn btn-outline btn-sm" hidden>重新读取</button>
+    </section>
+    <section class="milestone-panel" aria-labelledby="milestone-heading">
+        <header class="panel-heading"><h2 id="milestone-heading">Caesar 时间成就</h2><span id="milestone-summary"></span></header>
+        <div id="milestone-grid" role="status">正在读取成就…</div>
+    </section>
 
     <!-- 等级进度 -->
     <div class="level-progress-card" id="level-card">
         <div style="font-size: 0.9rem; opacity: 0.85;">当前等级</div>
-        <div class="big-level" id="big-level">Lv.1</div>
-        <div class="progress-bar" style="height: 16px; border-radius: 8px;">
+        <div class="big-level" id="big-level">—</div>
+        <div class="progress-bar" id="level-progress" style="height: 16px; border-radius: 8px;" hidden>
             <div class="progress-fill" id="big-exp-bar" style="width: 0%;"></div>
         </div>
-        <div id="big-exp-text" style="font-size: 0.9rem;">0 / 200 EXP</div>
+        <div id="big-exp-text" style="font-size: 0.9rem;">正在读取等级资料…</div>
         <div class="stats-row">
             <div class="stat-item">
-                <div class="stat-num" id="stat-pomos">0</div>
-                <div class="stat-lbl">🍅 番茄钟</div>
+                <div class="stat-num" id="stat-pomos">—</div>
+                <div class="stat-lbl">番茄钟</div>
             </div>
             <div class="stat-item">
-                <div class="stat-num" id="stat-records">0</div>
-                <div class="stat-lbl">📝 时间记录</div>
+                <div class="stat-num" id="stat-records">—</div>
+                <div class="stat-lbl">手工记录</div>
             </div>
             <div class="stat-item">
-                <div class="stat-num" id="stat-unlocked">0</div>
-                <div class="stat-lbl">🏆 已解锁</div>
+                <div class="stat-num" id="stat-unlocked">—</div>
+                <div class="stat-lbl">已解锁学习勋章</div>
             </div>
             <div class="stat-item">
-                <div class="stat-num" id="stat-streak">0</div>
-                <div class="stat-lbl">🔥 连续天数</div>
+                <div class="stat-num" id="stat-streak">—</div>
+                <div class="stat-lbl">连续天数</div>
             </div>
         </div>
     </div>
 
     <!-- 勋章列表 -->
     <div class="card">
-        <div class="card-header">🎖️ 全部勋章</div>
+        <div class="card-header">学习与番茄钟勋章</div>
         <div class="badge-grid" id="badge-grid">
             <p class="text-muted">加载中...</p>
         </div>
     </div>
 </div>
 
+<script src="js/client.js"></script>
 <script src="js/api.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/utils.js"></script>
+<script src="activity/calendar.js"></script>
+<script src="activity/achievements.js"></script>
 <script>
-async function init() {
+function init() {
     if (!auth.requireLogin()) return;
-    await auth.renderNavbar();
-
-    try {
-        var results = await Promise.all([
-            api.getProfile(),
-            api.getAllAchievements()
-        ]);
-
-        var profile = results[0];
-        var badgesData = results[1];
-
-        renderLevelCard(profile);
-        renderBadges(badgesData.badges);
-    } catch (err) {
-        console.error('加载成就页失败:', err);
-        utils.toast('加载数据失败', 'error');
-    }
+    const profileRequest = api.getProfile();
+    initHeatmap();
+    profileRequest.then(renderLevelCard).catch(error => {
+        document.getElementById('big-exp-text').textContent = '等级资料读取失败。' + error.message;
+    });
+    api.getAllAchievements().then(data => {
+        renderBadges(data.badges);
+        if (Array.isArray(data.caesar)) renderMilestones(data.caesar);
+        else document.getElementById('milestone-grid').textContent = '服务未返回时间成就';
+    }).catch(error => {
+        document.getElementById('badge-grid').textContent = '勋章读取失败。' + error.message;
+        document.getElementById('milestone-grid').textContent = '时间成就读取失败。' + error.message;
+    });
 }
 
 function renderLevelCard(profile) {
     document.getElementById('big-level').textContent = 'Lv.' + profile.level;
     document.getElementById('big-exp-bar').style.width = Math.min(profile.exp_percent, 100) + '%';
+    document.getElementById('level-progress').hidden = false;
     document.getElementById('big-exp-text').textContent =
         profile.exp + ' / ' + profile.exp_needed + ' EXP';
-    document.getElementById('stat-pomos').textContent = profile.total_pomodoros || 0;
-    document.getElementById('stat-records').textContent = profile.total_records || 0;
-    document.getElementById('stat-unlocked').textContent = profile.total_achievements || 0;
-    document.getElementById('stat-streak').textContent = profile.streak_days || 0;
+    document.getElementById('stat-pomos').textContent = profile.total_pomodoros ?? '—';
+    document.getElementById('stat-records').textContent = profile.total_records ?? '—';
+    document.getElementById('stat-unlocked').textContent = profile.total_achievements ?? '—';
+    document.getElementById('stat-streak').textContent = profile.streak_days ?? '—';
 }
 
 function renderBadges(badges) {
     var grid = document.getElementById('badge-grid');
-    if (!badges || badges.length === 0) {
+    if (badges.length === 0) {
         grid.innerHTML = '<p class="text-muted">暂无勋章定义</p>';
         return;
     }
@@ -247,6 +265,7 @@ function renderBadges(badges) {
 
 document.addEventListener('DOMContentLoaded', init);
 </script>
+<script src="js/pearl-nav.js"></script>
 
 </body>
 </html>

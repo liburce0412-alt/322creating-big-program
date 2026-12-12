@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for pending CampusAI Pearl daily reports
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=5min
+AccuracySec=20s
+
+[Install]
+WantedBy=timers.target

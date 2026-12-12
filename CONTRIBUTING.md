@@ -14,6 +14,6 @@ Thanks for your interest in CampusAI!
 
 - Keep code style consistent with existing files
 - Add smoke tests for new API endpoints
-- Frontend changes should preserve the warm terracotta design system
-- C module changes need Python fallback (c_bridge.py)
-- Run python3 tests/smoke_test.py before submitting
+- Use the shared pearl background, navigation and design tokens in `frontend/css/pearl-system.css` for both clients. After changing the React timeline, run `npm ci` and `npm run build` in `frontend/`, then rebuild the Android and Windows packages.
+- Run the corresponding C exercise when changing its implementation in `c_lib/`.
+- Run `python backend/tests/smoke_test.py` and `python backend/tests/test_daily_reports.py` from the repository root before submitting.

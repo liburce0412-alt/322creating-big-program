@@ -1,5 +1,1 @@
-flask
-flask-cors
-pyjwt
-requests
-gunicorn
+-r backend/requirements.txt

@@ -1,0 +1,109 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta name="theme-color" content="#f7f6f5">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理后台 - 校园达人</title>
+
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/pearl-system.css">
+</head>
+<body>
+    <header id="pearl-nav"></header>
+    <div class="page-container">
+        <div class="page-header">
+            <h1>管理后台</h1>
+            <p>用户与数据管理</p>
+        </div>
+        <div class="card-grid" id="stats-cards">
+            <div class="card stat-card"><div class="stat-value" id="stat-users">-</div><div class="stat-label">总用户数</div></div>
+            <div class="card stat-card"><div class="stat-value" id="stat-admins">-</div><div class="stat-label">管理员</div></div>
+            <div class="card stat-card"><div class="stat-value" id="stat-records">-</div><div class="stat-label">总记录数</div></div>
+        </div>
+        <div class="card">
+            <div class="card-header">用户列表</div>
+            <div class="table-wrapper" style="overflow-x:auto;">
+                <table style="width:100%;border-collapse:collapse;">
+                    <thead><tr>
+                        <th style="padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;">ID</th>
+                        <th style="padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;">用户名</th>
+                        <th style="padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;">等级</th>
+                        <th style="padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;">经验</th>
+                        <th style="padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;">记录数</th>
+                        <th style="padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;">注册时间</th>
+                        <th style="padding:10px 12px;border-bottom:1px solid var(--border);text-align:center;">管理员</th>
+                        <th style="padding:10px 12px;border-bottom:1px solid var(--border);text-align:center;">操作</th>
+                    </tr></thead>
+                    <tbody id="users-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <script src="js/client.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js?v=2"></script>
+    <script src="js/pearl-nav.js"></script>
+    <script src="js/utils.js?v=3"></script>
+    <script>
+async function init() {
+    if (!auth.requireLogin()) return;
+    await auth.refreshProfile();
+    await loadAdminData();
+}
+async function loadAdminData() {
+    try {
+        var d = await api.getAdminUsers();
+        document.getElementById("stat-users").textContent = d.stats.total_users;
+        document.getElementById("stat-admins").textContent = d.stats.total_admins;
+        document.getElementById("stat-records").textContent = d.stats.total_records;
+        const body = document.getElementById('users-tbody');
+        body.replaceChildren();
+        for (const user of d.users) {
+            const row = body.insertRow();
+            let date = user.created_at || '';
+            if (date && !date.includes('T')) {
+                date = new Date(date.replace(' ', 'T') + 'Z').toLocaleString('zh-CN', {timeZone: 'Asia/Shanghai'});
+            }
+            for (const value of [user.id, user.username, user.level, user.exp, user.record_count ?? '—', date, user.is_admin ? '是' : '否']) {
+                row.insertCell().textContent = value;
+            }
+            const actions = row.insertCell();
+            const role = user.is_admin ? ['取消管理', 'demote', 'outline'] : ['设为管理', 'promote', 'primary'];
+            for (const [label, action, variant] of [role, ['删除', 'delete', 'danger']]) {
+                const button = document.createElement('button');
+                button.className = 'btn btn-sm btn-' + variant;
+                button.textContent = label;
+                button.addEventListener('click', () => doAct(user.id, user.username, action));
+                actions.append(button);
+            }
+        }
+        if (!d.users.length) {
+            const cell = body.insertRow().insertCell();
+            cell.colSpan = 8;
+            cell.textContent = '没有用户';
+        }
+    } catch(e) {
+        for (const id of ['stat-users', 'stat-admins', 'stat-records']) document.getElementById(id).textContent = '—';
+        const body = document.getElementById('users-tbody');
+        body.replaceChildren();
+        const cell = body.insertRow().insertCell();
+        cell.colSpan = 8;
+        cell.className = 'text-danger';
+        cell.textContent = '用户列表读取失败。' + e.message;
+    }
+}
+async function doAct(id, name, action) {
+    if (action === "delete" && !confirm("确定删除用户 " + name + " 的所有数据?")) return;
+    try {
+        if (action === "promote") await api.promoteAdmin(id);
+        else if (action === "demote") await api.demoteAdmin(id);
+        else await api.deleteUser(id);
+        utils.toast("操作成功", "success");
+        loadAdminData();
+    } catch(e) { utils.toast(e.message || "操作失败", "error"); }
+}
+document.addEventListener("DOMContentLoaded", init);
+    </script>
+</body>
+</html>

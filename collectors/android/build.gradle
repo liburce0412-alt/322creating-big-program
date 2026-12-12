@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application' version '9.2.1'
+}
+
+if (providers.gradleProperty('activityBuildDir').isPresent()) {
+    layout.buildDirectory.set(file(providers.gradleProperty('activityBuildDir').get()))
+}
+
+def clientWebDir = providers.gradleProperty('clientWebDir').map { file(it) }
+        .orElse(layout.projectDirectory.dir('../../frontend').asFile)
+
+abstract class ClientAssetsSync extends Sync {
+    @OutputDirectory abstract DirectoryProperty getAssetsDirectory()
+}
+
+def syncClientAssets = tasks.register('syncClientAssets', ClientAssetsSync) {
+    assetsDirectory.set(layout.buildDirectory.dir('generated/client-assets'))
+    from(clientWebDir) {
+        into 'web'
+        include 'client.html', 'login.html', 'register.html', 'activity.html', 'achievements.html',
+                'ai-report.html', 'dashboard.html', 'records.html', 'stats.html', 'pomodoro.html', 'admin.html',
+                'records.js', 'stats.js', 'css/**/*.css', 'js/**/*.js', 'activity/*.css',
+                'activity/calendar.js', 'activity/achievements.js', 'activity/timeline.bundle.js',
+                'activity/THIRD-PARTY-NOTICES.txt', 'assets/**'
+    }
+    into(assetsDirectory)
+    doFirst {
+        if (!new File(clientWebDir.get(), 'client.html').isFile()) {
+            throw new GradleException("缺少客户端入口 client.html，请检查 frontend 或 -PclientWebDir")
+        }
+    }
+}
+
+android {
+    namespace 'cn.campus.activity'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'cn.campus.activity'
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions.unitTests.includeAndroidResources = true
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets.addGeneratedSourceDirectory(syncClientAssets) { it.assetsDirectory }
+    }
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16.1'
+}

@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 *.exe
 venv/
+.venv/
 .env
 *.egg-info/
 .vscode/

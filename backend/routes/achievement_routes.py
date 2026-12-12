@@ -10,6 +10,7 @@ achievement_routes.py —— 成就系统 API
 from flask import Blueprint, jsonify, g
 from auth import login_required
 from models import get_db
+from caesar_achievements import caesar_badges
 from config import BADGES, LEVEL_UP_BASE
 
 achievement_bp = Blueprint("achievement", __name__)
@@ -39,7 +40,7 @@ def get_user_achievements():
     db = get_db()
     rows = db.execute(
         """SELECT badge_id, unlocked_at
-           FROM achievements
+           FROM earned_achievements
            WHERE user_id = ?
            ORDER BY unlocked_at DESC""",
         (g.user_id,)
@@ -92,9 +93,10 @@ def get_all_achievements():
     """
     db = get_db()
     unlocked_rows = db.execute(
-        "SELECT badge_id, unlocked_at FROM achievements WHERE user_id = ?",
+        "SELECT badge_id, unlocked_at FROM earned_achievements WHERE user_id = ?",
         (g.user_id,)
     ).fetchall()
+    caesar = caesar_badges(db, g.user_id)
     db.close()
 
     unlocked_map = {row["badge_id"]: row["unlocked_at"] for row in unlocked_rows}
@@ -110,7 +112,7 @@ def get_all_achievements():
             "unlocked_at": unlocked_map.get(badge_id)
         })
 
-    return jsonify({"badges": all_badges, "total": len(all_badges)})
+    return jsonify({"badges": all_badges, "total": len(all_badges), "caesar": caesar})
 
 
 @achievement_bp.route("/user/profile", methods=["GET"])
@@ -137,7 +139,7 @@ def get_user_profile():
     db = get_db()
 
     user = db.execute(
-        "SELECT id, username, level, exp, created_at FROM users WHERE id = ?",
+        "SELECT id, username, level, exp, is_admin, created_at FROM users WHERE id = ?",
         (g.user_id,)
     ).fetchone()
 
@@ -163,7 +165,7 @@ def get_user_profile():
     ).fetchone()["cnt"]
 
     total_achievements = db.execute(
-        "SELECT COUNT(*) as cnt FROM achievements WHERE user_id = ?",
+        "SELECT COUNT(*) as cnt FROM earned_achievements WHERE user_id = ?",
         (g.user_id,)
     ).fetchone()["cnt"]
 
@@ -188,6 +190,7 @@ def get_user_profile():
         "exp": user["exp"],
         "exp_needed": exp_needed,
         "exp_percent": exp_percent,
+        "is_admin": user["is_admin"],
         "today_focus_min": today_focus_min,
         "total_pomodoros": total_pomodoros,
         "total_records": total_records,

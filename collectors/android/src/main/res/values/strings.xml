@@ -1,0 +1,3 @@
+<resources>
+    <string name="title_description">只在记录已开启、屏幕解锁且应用被选中时读取可见页面标题。密码和可编辑控件会跳过。</string>
+</resources>

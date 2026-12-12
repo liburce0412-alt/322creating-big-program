@@ -1,88 +1,81 @@
-// stats.js —— 时间统计（前后端联调版）
-if (!localStorage.getItem("campus_token")) { window.location.href = "/login.html"; }
+const pieStatus = document.getElementById('pie-status');
+const categoryList = document.getElementById('category-list');
+const dailyList = document.getElementById('daily-list');
+const barStatus = document.getElementById('bar-status');
 
-let pieChartInstance, barChartInstance;
+function renderTimeStats(stats) {
+    document.getElementById('s1').textContent = stats.total_minutes ?? '—';
+    document.getElementById('s2').textContent = stats.total_records ?? '—';
 
-function getToken() {
-    return localStorage.getItem("campus_token");
+    const categories = stats.by_category;
+    const total = categories.reduce((sum, item) => sum + item.total_min, 0);
+    const chartData = categories.map(item => {
+        const color = utils.categoryColor(item.category);
+        const row = document.createElement('div');
+        row.className = 'cat-item';
+        row.innerHTML = '<div style="flex:1;"><strong></strong><div class="cat-bar"><div class="cat-bar-fill"></div></div></div>' +
+            '<div style="margin-left:12px;text-align:right;"><span></span><div class="text-muted"></div></div>';
+        row.querySelector('strong').textContent = item.category;
+        row.querySelector('span').textContent = item.total_min + ' 分钟';
+        row.querySelector('.text-muted').textContent = item.count + ' 次';
+        const bar = row.querySelector('.cat-bar-fill');
+        bar.style.width = (total ? item.total_min / total * 100 : 0) + '%';
+        bar.style.background = color;
+        categoryList.append(row);
+        return { label: item.category, value: item.total_min, color };
+    });
+    document.getElementById('pie-chart').hidden = !chartData.length;
+    pieStatus.hidden = chartData.length > 0;
+    if (chartData.length) utils.drawPieChart('pie-chart', chartData);
+    else pieStatus.textContent = '还没有时间记录';
+
+    dailyList.replaceChildren();
+    for (const day of stats.by_date) {
+        const row = document.createElement('div');
+        row.className = 'daily-item';
+        const date = document.createElement('span');
+        date.textContent = day.date;
+        const minutes = document.createElement('span');
+        minutes.textContent = day.total_min + ' 分钟';
+        row.append(date, minutes);
+        dailyList.append(row);
+    }
+    if (!stats.by_date.length) dailyList.textContent = '还没有时间记录';
 }
 
-async function fetchWithAuth(url, options = {}) {
-    const token = getToken();
-    if (token) { options.headers = { ...options.headers, "Authorization": "Bearer " + token }; }
-    const resp = await fetch(url, options);
-    if (!resp.ok) {
-        if (resp.status === 401) { localStorage.removeItem("campus_token"); window.location.href = "/login.html"; }
-        throw new Error("API Error");
-    }
-    return resp.json();
+function renderPomodoroStats(stats) {
+    document.getElementById('s3').textContent = stats.total_sessions ?? '—';
+    const weekly = stats.weekly_sessions.map(item => ({ label: item.date.slice(5), value: item.count }));
+    const hasSessions = weekly.some(item => item.value > 0);
+    document.getElementById('bar-chart').hidden = !hasSessions;
+    barStatus.hidden = hasSessions;
+    if (hasSessions) utils.drawBarChart('bar-chart', weekly);
+    else barStatus.textContent = '近 7 天没有番茄钟记录';
 }
 
-async function fetchStats() {
-    try {
-        const data = await fetchWithAuth("/api/time-records/stats");
-        renderCharts(data);
-    } catch (e) {
-        console.error("Failed to load stats:", e);
-    }
+function initStats() {
+    if (!auth.requireLogin()) return;
+    const profileRequest = api.getProfile();
+    auth.refreshProfile(profileRequest);
+    profileRequest.then(profile => {
+        document.getElementById('s4').textContent = profile.level == null ? '—' : 'Lv.' + profile.level;
+    }).catch(() => { document.getElementById('s4').textContent = '读取失败'; });
+
+    api.getTimeStats().then(renderTimeStats).catch(error => {
+        document.getElementById('s1').textContent = '—';
+        document.getElementById('s2').textContent = '—';
+        document.getElementById('pie-chart').hidden = true;
+        categoryList.replaceChildren();
+        pieStatus.hidden = false;
+        pieStatus.textContent = '时间分配读取失败。' + error.message;
+        dailyList.textContent = '每日记录读取失败。' + error.message;
+    });
+    api.getPomodoroStats().then(renderPomodoroStats).catch(error => {
+        document.getElementById('s3').textContent = '—';
+        document.getElementById('bar-chart').hidden = true;
+        barStatus.hidden = false;
+        barStatus.textContent = '番茄钟统计读取失败。' + error.message;
+    });
 }
 
-function renderCharts(stats) {
-    if (pieChartInstance) pieChartInstance.destroy();
-    if (barChartInstance) barChartInstance.destroy();
-    document.getElementById("pieChart").style.display = "block";
-    document.getElementById("barChart").style.display = "block";
-    document.getElementById("pieEmpty").style.display = "none";
-    document.getElementById("barEmpty").style.display = "none";
-
-    var categories = [];
-    var values = [];
-    if (stats.by_category) {
-        stats.by_category.forEach(function(item) {
-            categories.push(item.category);
-            values.push(item.total_min);
-        });
-    }
-
-    var hasCategoryData = values.some(function(v) { return v > 0; });
-    if (hasCategoryData) {
-        var ctx = document.getElementById("pieChart").getContext("2d");
-        pieChartInstance = new Chart(ctx, {
-            type: "pie",
-            data: {
-                labels: categories,
-                datasets: [{ data: values, backgroundColor: ["#0984e3","#00b894","#fdcb6e","#b2bec3","#e17055","#6c5ce7"], borderColor: "white", borderWidth: 2 }]
-            },
-            options: { responsive: true, plugins: { legend: { position: "bottom" } } }
-        });
-    } else {
-        document.getElementById("pieEmpty").style.display = "block";
-        document.getElementById("pieChart").style.display = "none";
-    }
-
-    var dates = [];
-    var totals = [];
-    if (stats.by_date) {
-        stats.by_date.forEach(function(d) {
-            dates.push(d.date);
-            totals.push(d.total_min);
-        });
-    }
-    var hasDaily = totals.some(function(v) { return v > 0; });
-    if (hasDaily) {
-        var ctx2 = document.getElementById("barChart").getContext("2d");
-        barChartInstance = new Chart(ctx2, {
-            type: "bar",
-            data: {
-                labels: dates,
-                datasets: [{ label: "专注时长 (分钟)", data: totals, backgroundColor: "rgba(91,141,239,0.7)", borderRadius: 8 }]
-            },
-            options: { responsive: true, scales: { y: { beginAtZero: true } } }
-        });
-    } else {
-        document.getElementById("barEmpty").style.display = "block";
-        document.getElementById("barChart").style.display = "none";
-    }
-}
-
-fetchStats();
+document.addEventListener('DOMContentLoaded', initStats);

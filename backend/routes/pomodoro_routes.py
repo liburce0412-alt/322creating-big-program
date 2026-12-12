@@ -38,7 +38,7 @@ def check_and_unlock_achievements(user_id: int, db) -> list:
     current_level = user["level"] if user else 1
 
     ai_report_count = db.execute(
-        "SELECT COUNT(*) as cnt FROM ai_reports WHERE user_id = ?",
+        "SELECT COUNT(*) as cnt FROM ai_reports WHERE user_id = ? AND model IS NOT 'mock'",
         (user_id,)
     ).fetchone()["cnt"]
 
@@ -82,8 +82,6 @@ def check_and_unlock_achievements(user_id: int, db) -> list:
             "description": badge_info["description"]
         })
 
-    if newly_unlocked:
-        db.commit()
     return newly_unlocked
 
 
