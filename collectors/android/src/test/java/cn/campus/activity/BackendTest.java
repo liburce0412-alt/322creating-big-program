@@ -60,4 +60,25 @@ public class BackendTest {
         assertEquals(403, assertThrows(Backend.HttpError.class, () -> Backend.clientPath("POST", "/login")).status);
         assertEquals(405, assertThrows(Backend.HttpError.class, () -> Backend.clientPath("PATCH", "/activity/day")).status);
     }
+
+    @Test public void correctionsAndManualEditsAllowOnlyTheirExactRoutes() throws Exception {
+        assertEquals("/activity/corrections", Backend.clientPath("POST", "/activity/corrections"));
+        assertEquals("/time-records", Backend.clientPath("POST", "/time-records"));
+        for (String method : new String[]{"PUT", "DELETE"}) {
+            assertEquals("/time-records/42", Backend.clientPath(method, "/time-records/42"));
+            assertEquals(403, assertThrows(Backend.HttpError.class,
+                    () -> Backend.clientPath(method, "/time-records")).status);
+            assertEquals(403, assertThrows(Backend.HttpError.class,
+                    () -> Backend.clientPath(method, "/time-records/other")).status);
+        }
+        for (String method : new String[]{"GET", "PUT", "DELETE"}) {
+            assertEquals(403, assertThrows(Backend.HttpError.class,
+                    () -> Backend.clientPath(method, "/activity/corrections")).status);
+        }
+        for (String path : new String[]{"/activity/corrections/", "/activity/corrections/1",
+                "/activity/corrections?reset=true", "/activity/corrections#reset", "/activity/%63orrections",
+                "///activity/corrections", "/activity/../activity/corrections", "/time-records/42"}) {
+            assertEquals(403, assertThrows(Backend.HttpError.class, () -> Backend.clientPath("POST", path)).status);
+        }
+    }
 }

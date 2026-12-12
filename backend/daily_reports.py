@@ -10,7 +10,10 @@ import uuid
 
 from flask import Blueprint, g, jsonify, request
 
-from activity import DAY_MS, OFFSET_MS, app_seconds, intervals, local_timestamp, midnight, summarize, today
+from activity import (
+    DAY_MS, OFFSET_MS, app_seconds, duration_notes, excerpts, intervals, local_timestamp,
+    midnight, source_seconds, summarize, today,
+)
 from auth import login_required
 from models import get_db, init_db
 from routes import ai_routes as ai
@@ -27,36 +30,42 @@ def _server_key(model):
 
 
 def _candidates(before, now):
-    # Interval IDs are immutable at ingestion. Count each sample once per local date it touches.
-    # The read scan runs under WAL, outside any claim/publication write transaction.
+    # Count each half-open interval once per day, and untimed notes only on the logging day.
+    # Keep existing jobs in the scan even after the last record moved or was deleted.
     with closing(get_db()) as db:
         return db.execute("""
-            WITH RECURSIVE slices(user_id, first_day, last_day) AS (
-                SELECT i.user_id, max((i.start_ms + :offset) / :day_ms, cast(strftime('%s', s.start_day) AS INTEGER) / 86400),
+            WITH RECURSIVE bounds AS (
+                SELECT s.user_id, s.start_day,
+                       min(s.start_day, coalesce((SELECT min(j.day) FROM daily_report_jobs j
+                                                 WHERE j.user_id = s.user_id), s.start_day)) AS first_day
+                FROM daily_report_settings s WHERE s.enabled = 1
+            ), slices(user_id, first_day, last_day) AS (
+                SELECT i.user_id, max((i.start_ms + :offset) / :day_ms, cast(strftime('%s', s.first_day) AS INTEGER) / 86400),
                        (min(i.end_ms, :cutoff) - 1 + :offset) / :day_ms
-                FROM daily_report_settings AS s JOIN activity_intervals AS i ON i.user_id = s.user_id
-                WHERE s.enabled = 1 AND s.start_day < :before AND i.start_ms < :cutoff
-                  AND i.end_ms > cast(strftime('%s', s.start_day) AS INTEGER) * 1000 - :offset
+                FROM bounds AS s JOIN activity_ranges AS i ON i.user_id = s.user_id
+                WHERE s.first_day < :before AND i.start_ms < :cutoff
+                  AND i.end_ms > cast(strftime('%s', s.first_day) AS INTEGER) * 1000 - :offset
                 UNION ALL
                 SELECT user_id, first_day + 1, last_day FROM slices WHERE first_day < last_day
-            ), recorded AS (
-                SELECT user_id, date(first_day * 86400, 'unixepoch') AS day, count(*) AS samples
-                FROM slices GROUP BY user_id, first_day
+            ), inputs(user_id, day, n) AS (
+                SELECT user_id, date(first_day * 86400, 'unixepoch'), 1 FROM slices
                 UNION ALL
-                SELECT j.user_id, j.day, count(*)
-                FROM daily_report_jobs j JOIN daily_report_settings s ON j.user_id = s.user_id
-                JOIN activity_intervals i ON i.user_id = j.user_id
-                  AND i.end_ms > cast(strftime('%s', j.day) AS INTEGER) * 1000 - :offset
-                  AND i.start_ms < cast(strftime('%s', j.day) AS INTEGER) * 1000 - :offset + :day_ms
-                WHERE s.enabled = 1 AND j.day < s.start_day AND j.day < :before
-                  AND (j.report_id IS NOT NULL OR j.state IN ('pending', 'running'))
-                GROUP BY j.user_id, j.day
+                SELECT t.user_id, date(t.created_at, '+8 hours'), 1
+                FROM time_records t JOIN bounds s ON t.user_id = s.user_id
+                WHERE t.start_ms IS NULL AND date(t.created_at, '+8 hours') >= s.first_day
+                UNION ALL
+                SELECT user_id, day, 0 FROM daily_report_jobs WHERE state IN ('pending', 'running', 'complete')
+            ), recorded AS (
+                SELECT user_id, day, sum(n) AS samples FROM inputs
+                WHERE day < :before GROUP BY user_id, day
             )
-            SELECT r.* FROM recorded AS r LEFT JOIN daily_report_jobs AS j
+            SELECT r.* FROM recorded AS r JOIN bounds s ON r.user_id = s.user_id
+            LEFT JOIN daily_report_jobs AS j
               ON j.user_id = r.user_id AND j.day = r.day
-            WHERE j.day IS NULL OR j.state = 'pending'
-               OR (j.state = 'complete' AND r.samples > j.sample_count)
-               OR (j.state = 'running' AND j.lease_until <= :now)
+            WHERE (r.day >= s.start_day OR j.report_id IS NOT NULL OR j.state IN ('pending', 'running'))
+              AND (j.day IS NULL OR j.state = 'pending'
+                   OR (j.state = 'complete' AND r.samples != j.sample_count)
+                   OR (j.state = 'running' AND j.lease_until <= :now))
             ORDER BY (j.state = 'pending') DESC, r.day DESC, r.user_id
         """, {"offset": OFFSET_MS, "day_ms": DAY_MS, "cutoff": midnight(before),
               "before": before.isoformat(), "now": now}).fetchall()
@@ -73,7 +82,7 @@ def _claim(user_id, day, samples, now):
             return None
         attempts = 1
         if job:
-            if job["state"] == "failed" or (job["state"] == "complete" and samples <= job["sample_count"]):
+            if job["state"] == "failed" or (job["state"] == "complete" and samples == job["sample_count"]):
                 return None
             if job["state"] == "running":
                 if job["lease_until"] > now:
@@ -100,15 +109,15 @@ def _day_context(user_id, day):
     with closing(get_db()) as db:
         db.execute("BEGIN")
         rows = intervals(db, user_id, start, start + DAY_MS)
+        note_count, notes = duration_notes(db, user_id, day, day)
     summary = summarize(rows)
     timeline = summary["timeline"]
-    # Sample across the whole day if the foreground changed several hundred times.
-    limit = 96
-    excerpts = timeline if len(timeline) <= limit else [timeline[i * (len(timeline) - 1) // (limit - 1)] for i in range(limit)]
     context = {
         "北京时间日期": day,
         "跨设备去重分钟": round(summary["total_ms"] / 60000, 2),
         "跨设备去重秒": summary["total_ms"] / 1000,
+        **source_seconds(summary),
+        "无起止手记（当日登记，最多三十条）": notes,
         "应用用时秒（前30，同名去重，不同应用可能重叠）": app_seconds(summary),
         "多设备同时使用分钟": round(summary["overlap_ms"] / 60000, 2),
         "多设备同时使用秒": summary["overlap_ms"] / 1000,
@@ -120,9 +129,10 @@ def _day_context(user_id, day):
             "起止": [local_timestamp(r["start_ms"]), local_timestamp(r["end_ms"])],
             "时长秒": (r["end_ms"] - r["start_ms"]) / 1000,
             "平台": r["platform"], "应用": r["app"], "标题": r["title"][:320], "项目": r["project"],
-        } for r in excerpts],
+            "已修正": r.get("corrected", False),
+        } for r in excerpts(timeline, 96, whole_day=True)],
     }
-    return len(rows), json.dumps(context, ensure_ascii=False)
+    return len(rows) + note_count, json.dumps(context, ensure_ascii=False)
 
 
 def _finish(user_id, day, token, model, samples, *, content=None, error=""):
@@ -151,7 +161,7 @@ def _finish(user_id, day, token, model, samples, *, content=None, error=""):
 
 
 def process_due(before=None):
-    """Process closed Beijing dates with new immutable inputs or an explicit retry."""
+    """Process closed Beijing dates with new, edited or explicitly retried inputs."""
     handled = 0
     for candidate in _candidates(before or today(), int(time.time())):
         user_id, day, samples = candidate["user_id"], candidate["day"], candidate["samples"]
@@ -160,13 +170,14 @@ def process_due(before=None):
             continue
         model, token = claim
         try:
+            samples, context = _day_context(user_id, day)
+            if not samples:
+                _finish(user_id, day, token, model, 0)
+                continue
             key = _server_key(model)
             if not key:
                 raise ai.ProviderError(f"{ai.PROVIDER_NAMES[model]} 尚未配置服务端密钥。", 503)
-            samples, context = _day_context(user_id, day)
-            if not samples:
-                raise ai.ProviderError("这一天的活动已移除。", 409)
-            prompt = "仅根据下列活动写一份当日复盘。用 Markdown 简述做了什么、各项目时长和一条可执行的建议，引用当天的时间段。"
+            prompt = "仅根据下列活动写一份当日复盘。用 Markdown 简述做了什么、各项目时长和一条可执行的建议，有明确起止时才引用时间段。"
             content = ai._completion(model, key, ai.SYSTEM_PROMPT, [{"role": "user", "content": prompt + "\n" + context}], 1600)
         except ai.ProviderError as error:
             _finish(user_id, day, token, model, samples, error=str(error))
@@ -203,8 +214,10 @@ def daily_settings():
         return jsonify(error="日期无效"), 400
     with closing(get_db()) as db:
         settings = db.execute("SELECT enabled, model, start_day FROM daily_report_settings WHERE user_id = ?", (g.user_id,)).fetchone()
-        jobs = db.execute("""SELECT day, state, error, report_id, updated_at FROM daily_report_jobs
-                             WHERE user_id = ? AND day < ? ORDER BY day DESC LIMIT ?""",
+        jobs = db.execute("""SELECT day, state, error, CASE WHEN sample_count > 0 THEN report_id END AS report_id,
+                                    updated_at FROM daily_report_jobs
+                             WHERE user_id = ? AND day < ? AND (state <> 'complete' OR sample_count > 0)
+                             ORDER BY day DESC LIMIT ?""",
                           (g.user_id, before, PAGE_SIZE + 1)).fetchall()
     return jsonify(enabled=bool(settings and settings["enabled"]), model=settings["model"] if settings else None,
                    start_day=settings["start_day"] if settings else None, jobs=[dict(job) for job in jobs[:PAGE_SIZE]],

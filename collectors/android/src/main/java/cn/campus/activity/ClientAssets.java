@@ -71,7 +71,7 @@ final class ClientAssets {
         String path = uri.getEncodedPath();
         if (path == null || path.length() < 2 || path.charAt(0) != '/') return null;
         String file = path.substring(1);
-        if (productPage(file) || file.equals(PORT_SCRIPT) || file.equals("records.js") || file.equals("stats.js")
+        if (productPage(file) || file.equals(PORT_SCRIPT) || file.equals("stats.js")
                 || RESOURCE.matcher(file).matches()) return file;
         return null;
     }

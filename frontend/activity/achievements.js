@@ -63,7 +63,7 @@ function initHeatmap() {
                 }
                 column.append(cell);
             }
-            summary.textContent = active.length ? '活跃 ' + active.length + ' 天 · 去重用时 ' + activityCalendar.duration(total) : '本年度还没有自动活动';
+            summary.textContent = active.length ? '活跃 ' + active.length + ' 天 · 去重用时 ' + activityCalendar.duration(total) : '本年度还没有带起止时间的活动';
             content.hidden = false;
             const scroll = document.getElementById('calendar-scroll');
             const focus = weeks.querySelector('[tabindex="0"]');

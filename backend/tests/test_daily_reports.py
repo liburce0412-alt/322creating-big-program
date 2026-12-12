@@ -17,6 +17,8 @@ import auth
 import daily_reports as daily
 import models
 from activity import midnight
+from routes.activity_routes import activity_bp
+from routes.time_routes import time_bp
 
 DAY = date(2026, 11, 3)
 TOMORROW = DAY + timedelta(days=1)
@@ -49,6 +51,9 @@ class DailyReportsTest(unittest.TestCase):
             db.executemany("INSERT INTO users(id, username, password_hash) VALUES (?, ?, 'test')", [(1, "one"), (2, "two")])
         app = Flask(__name__)
         app.register_blueprint(daily.daily_bp, url_prefix="/api")
+        app.register_blueprint(daily.ai.ai_bp, url_prefix="/api")
+        app.register_blueprint(activity_bp, url_prefix="/api")
+        app.register_blueprint(time_bp, url_prefix="/api")
         self.client = app.test_client()
 
     def headers(self, user):
@@ -211,6 +216,114 @@ class DailyReportsTest(unittest.TestCase):
         self.assertEqual(daily.process_due(TOMORROW), 0)
         self.assertEqual(self.value("SELECT COUNT(*) FROM ai_reports"), 1)
         self.assertIn("进程在途时补传", self.provider.call_args.args[3][0]["content"])
+
+    def test_manual_only_midnight_edit_move_and_empty_day_archive(self):
+        self.setting()
+        split = midnight(TOMORROW)
+        args = dict(category="纸笔练习", description="第一次做题", project="线代",
+                    start_ms=split - 30 * 60000, end_ms=split + 15 * 60000)
+        auth = self.headers(1)
+        with patch("time.time_ns", return_value=(split + 86400000)*1000000):
+            add = self.client.post("/api/time-records", json=args, headers=auth)
+            self.assertEqual(add.status_code, 201, add.get_data(as_text=True))
+            path = "/api/time-records/" + str(add.get_json()["id"])
+            self.assertEqual(daily.process_due(TOMORROW), 1)
+            first_id = self.jobs()[0]["report_id"]
+            text = self.provider.call_args.args[3][0]["content"]
+            self.assertIn('"手工时段去重秒": 1800.0', text)
+            self.assertIn('"自动去重秒": 0.0', text)
+            self.assertIn("第一次做题", text)
+            args.update(description="第二次做题", project="矩阵")
+            self.assertEqual(self.client.put(path, json=args, headers=auth).status_code, 200)
+            self.assertEqual(daily.process_due(TOMORROW), 1)
+            self.assertEqual(self.jobs()[0]["report_id"], first_id)
+            updated = self.provider.call_args.args[3][0]["content"]
+            self.assertNotIn("第一次做题", updated)
+            self.assertIn("第二次做题", updated)
+            self.assertIn("矩阵", updated)
+            self.client.put(path, json=args, headers=auth)
+            self.assertEqual(daily.process_due(TOMORROW), 0)
+            args.update(start_ms=split)
+            self.client.put(path, json=args, headers=auth)
+            self.assertEqual(daily.process_due(TOMORROW + timedelta(days=1)), 1)
+            self.assertEqual([job["day"] for job in self.jobs()], [TOMORROW.isoformat()])
+            self.assertIn('"手工时段去重秒": 900.0', self.provider.call_args.args[3][0]["content"])
+            self.assertEqual(self.client.get(f"/api/ai/reports/{first_id}", headers=auth).status_code, 404)
+            self.client.delete(path, headers=auth)
+            self.assertEqual(daily.process_due(TOMORROW + timedelta(days=1)), 0)
+            self.assertEqual(self.provider.call_count, 3)
+            self.assertEqual(self.jobs(), [])
+            self.assertEqual(self.client.get("/api/ai/reports", headers=auth).get_json()["reports"], [])
+            self.assertEqual(self.value("SELECT count(*) FROM ai_reports"), 2)
+
+    def test_correction_reset_rule_and_removing_manual_overlap_update_same_report(self):
+        self.setting()
+        start, auth = midnight(DAY), self.headers(1)
+        self.event("草稿文件", start, start + 120000)
+        self.assertEqual(daily.process_due(TOMORROW), 1)
+        report_id = self.jobs()[0]["report_id"]
+        rule = dict(platform="windows", app="editor", contains="草稿", project="理论课")
+        self.client.post("/api/activity/rules", json=rule, headers=auth)
+        self.assertEqual(daily.process_due(TOMORROW), 1)
+        self.assertIn("理论课", self.provider.call_args.args[3][0]["content"])
+        edit = dict(device_id="desktop", event_ids=["草稿文件"], title="写论文", project="实践")
+        self.client.post("/api/activity/corrections", json=edit, headers=auth)
+        self.assertEqual(daily.process_due(TOMORROW), 1)
+        prompt = self.provider.call_args.args[3][0]["content"]
+        self.assertIn("写论文", prompt)
+        self.assertNotIn("草稿文件", prompt)
+        self.assertIn("实践", prompt)
+        self.client.post("/api/activity/corrections", json=edit, headers=auth)
+        self.client.post("/api/activity/rules", json={**rule, "project": "复习课"}, headers=auth)
+        self.assertEqual(daily.process_due(TOMORROW), 0)
+        self.client.post("/api/activity/corrections", json={**edit, "reset": True}, headers=auth)
+        self.assertEqual(daily.process_due(TOMORROW), 1)
+        self.assertIn("复习课", self.provider.call_args.args[3][0]["content"])
+        with patch("time.time_ns", return_value=(start + 360000)*1000000):
+            added = self.client.post("/api/time-records", json={
+                "category": "做笔记", "start_ms": start + 60000, "end_ms": start + 180000,
+            }, headers=auth)
+        self.assertEqual(daily.process_due(TOMORROW), 1)
+        prompt = self.provider.call_args.args[3][0]["content"]
+        self.assertIn('"自动与手工重叠秒": 60.0', prompt)
+        self.assertIn('"跨设备去重秒": 180.0', prompt)
+        self.client.delete("/api/time-records/" + str(added.get_json()["id"]), headers=auth)
+        self.assertEqual(daily.process_due(TOMORROW), 1)
+        self.assertNotIn("做笔记", self.provider.call_args.args[3][0]["content"])
+        self.assertEqual(self.jobs()[0]["report_id"], report_id)
+        self.assertEqual(self.value("SELECT count(*) FROM ai_reports"), 1)
+
+    def test_legacy_only_note_uses_beijing_logging_day_without_inventing_time(self):
+        self.setting()
+        with closing(models.get_db()) as db, db:
+            db.execute("""INSERT INTO time_records(user_id, category, description, duration_min, created_at)
+                          VALUES (1, '读书', '只记时长', 50, '2026-11-02 17:00:00')""")
+        self.assertEqual(daily.process_due(TOMORROW), 1)
+        context = json.loads(self.provider.call_args.args[3][0]["content"].rsplit("\n", 1)[1])
+        self.assertEqual(context["跨设备去重秒"], 0)
+        self.assertEqual(context["按时间抽样的活动段"], [])
+        self.assertEqual(context["无起止手记（当日登记，最多三十条）"][0]["description"], "只记时长")
+        self.assertEqual(daily.process_due(TOMORROW), 0)
+
+    def test_edit_in_flight_fences_late_provider_content(self):
+        self.setting()
+        start = midnight(DAY)
+        self.event("原始活动", start, start + 60000)
+
+        def edit_before_return(*args):
+            response = self.client.post("/api/activity/corrections", json={
+                "device_id": "desktop", "event_ids": ["原始活动"], "title": "更新后", "project": "编程",
+            }, headers=self.headers(1))
+            self.assertEqual(response.status_code, 200)
+            return "旧结果"
+
+        self.provider.side_effect = edit_before_return
+        self.assertEqual(daily.process_due(TOMORROW), 1)
+        self.assertEqual(self.value("SELECT count(*) FROM ai_reports"), 0)
+        self.provider.side_effect = None
+        self.assertEqual(daily.process_due(TOMORROW), 1)
+        self.assertIn("更新后", self.provider.call_args.args[3][0]["content"])
+        self.assertEqual(self.value("SELECT count(*) FROM ai_reports"), 1)
 
     def test_settings_are_account_scoped_and_require_configured_server_key(self):
         endpoint = "/api/ai/daily-settings"

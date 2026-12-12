@@ -16,6 +16,9 @@ import android.os.PowerManager;
 import android.os.Process;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.webkit.WebMessage;
+import android.webkit.WebView;
+import android.widget.FrameLayout;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -212,6 +215,61 @@ public class RecorderIntegrationTest {
         }
     }
 
+    @Test public void correctionsResetAndManualEditsPreserveBodyAndBearer() throws Exception {
+        Store store = Store.get(context);
+        try (LocalServer server = new LocalServer()) {
+            Backend.login(store, "http://127.0.0.1:" + server.socket.getLocalPort() + "/pearl", "owner", "fixture");
+            Backend.Connection account = Backend.connection(store);
+            JSONArray ids = new JSONArray().put("episode-1").put("episode-2");
+            JSONObject correction = new JSONObject().put("device_id", "android-device").put("event_ids", ids)
+                    .put("title", "复习第一章 📚").put("project", "课程项目");
+            JSONObject reset = new JSONObject().put("device_id", "android-device").put("event_ids", ids)
+                    .put("reset", true);
+            JSONObject manual = new JSONObject().put("category", "学习").put("description", "线下自习")
+                    .put("start_ms", 1_797_003_000_123L).put("end_ms", 1_797_006_600_123L).put("project", "课程项目");
+            JSONObject edited = new JSONObject(manual.toString()).put("end_ms", 1_797_006_900_456L).put("project", "");
+            try (var activity = Robolectric.buildActivity(ClientActivity.class).setup()) {
+                FrameLayout content = activity.get().findViewById(android.R.id.content);
+                WebView web = (WebView) ((FrameLayout) content.getChildAt(0)).getChildAt(0);
+                web.loadUrl(ClientAssets.ORIGIN + "/records.html");
+                web.getWebViewClient().onPageFinished(web, web.getUrl());
+                edit(web, 1, "POST", "/activity/corrections", correction);
+                edit(web, 2, "POST", "/activity/corrections", reset);
+                edit(web, 3, "POST", "/time-records", manual);
+                edit(web, 4, "PUT", "/time-records/42", edited);
+                edit(web, 5, "DELETE", "/time-records/42", JSONObject.NULL);
+            }
+            assertEquals(List.of(
+                    new Mutation("POST", "/pearl/api/activity/corrections", "Bearer test-7", correction.toString()),
+                    new Mutation("POST", "/pearl/api/activity/corrections", "Bearer test-7", reset.toString()),
+                    new Mutation("POST", "/pearl/api/time-records", "Bearer test-7", manual.toString()),
+                    new Mutation("PUT", "/pearl/api/time-records/42", "Bearer test-7", edited.toString()),
+                    new Mutation("DELETE", "/pearl/api/time-records/42", "Bearer test-7", "")), server.edits);
+            assertEquals(0, store.pendingCount(account.owner));
+        }
+    }
+
+    private static void edit(WebView web, int id, String method, String path, Object body) throws Exception {
+        JSONObject args = new JSONObject().put("method", method).put("path", path).put("body", body);
+        String request = new JSONObject().put("action", "request").put("id", id).put("args", args).toString();
+        shadowOf(web).getCreatedPorts().get(0)[1].postMessage(new WebMessage(request));
+        String prefix = "window.campusNativeReceive(";
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle();
+            String script = shadowOf(web).getLastEvaluatedJavascript();
+            if (script != null && script.startsWith(prefix)) {
+                JSONObject reply = new JSONObject(script.substring(prefix.length(), script.length() - 2));
+                if (reply.getInt("id") == id) {
+                    assertTrue(reply.optString("error"), reply.getBoolean("ok"));
+                    return;
+                }
+            }
+            Thread.sleep(10);
+        }
+        fail("Missing native reply for " + method + " " + path);
+    }
+
     @Test public void blockedSwitchRevokesOnlyTheNewSessionAndKeepsRecording() throws Exception {
         Store store = Store.get(context);
         try (LocalServer server = new LocalServer()) {
@@ -390,8 +448,11 @@ public class RecorderIntegrationTest {
         }
     }
 
+    private record Mutation(String method, String path, String authorization, String body) {}
+
     private static final class LocalServer implements AutoCloseable {
         final ServerSocket socket;
+        final List<Mutation> edits = new CopyOnWriteArrayList<>();
         final List<String> paths = new CopyOnWriteArrayList<>();
         final List<String> uploads = new CopyOnWriteArrayList<>();
         final List<String> authorizations = new CopyOnWriteArrayList<>();
@@ -441,6 +502,10 @@ public class RecorderIntegrationTest {
                 logoutBody = body;
                 loggedOut.countDown();
                 result = "{}";
+            } else if (path.equals("/api/activity/corrections") || path.equals("/api/time-records")
+                    || path.equals("/api/time-records/42")) {
+                edits.add(new Mutation(request[0], request[1], authorization, body));
+                result = "{\"ok\":true}";
             } else if (path.equals("/api/activity/day?date=2026-12-10")) {
                 authorizations.add(authorization);
                 if (authorization.equals(rejectAuthorization)) {

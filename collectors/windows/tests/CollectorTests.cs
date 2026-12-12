@@ -116,11 +116,40 @@ namespace CampusActivity
                 if (path == "/api/activity/events")
                     return new HttpResponseMessage(RejectUpload ? HttpStatusCode.Unauthorized : HttpStatusCode.OK)
                         { Content = new StringContent(Acknowledgement) };
+                if (path == "/api/time-records" || path == "/api/time-records/17" || path == "/api/activity/corrections")
+                {
+                    string payload = request.Content == null ? null : await request.Content.ReadAsStringAsync();
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(LocalStore.Json.Serialize(
+                        new { path = path, method = request.Method.Method, payload = payload })) };
+                }
                 if (path == "/api/user/profile") return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                if (path != "/api/activity/day" && path != "/api/activity/week")
+                    throw new Exception("Unexpected test route " + path);
                 var pending = new TaskCompletionSource<HttpResponseMessage>();
                 Pending.Enqueue(pending);
                 return await pending.Task;
             }
+        }
+
+        private static async Task VerifyEditRoutes(Tray tray)
+        {
+            const long start = 1797037200000L;
+            object body = new { category = "学习", description = "小组讨论", start_ms = start, end_ms = start + 1800000L };
+            object correction = new { device_id = "notebook-01", event_ids = new[] { "test-01" },
+                title = "答辩演练", project = "项目答辩" };
+            foreach (var edit in new[] {
+                new { method = "POST", path = "/activity/corrections" },
+                new { method = "POST", path = "/time-records" },
+                new { method = "PUT", path = "/time-records/17" },
+                new { method = "DELETE", path = "/time-records/17" } })
+            {
+                var data = edit.method == "DELETE" ? null : edit.path == "/activity/corrections" ? correction : body;
+                var echo = (Dictionary<string, object>)await tray.Request(edit.method, edit.path, data);
+                if ((string)echo["path"] != "/api" + edit.path || (string)echo["method"] != edit.method ||
+                    (string)echo["payload"] != (data == null ? null : LocalStore.Json.Serialize(data)))
+                    throw new Exception("Changed edit route, method or timestamp in native transport");
+            }
+            Console.WriteLine("PASS native activity corrections and manual POST, PUT and DELETE preserving millisecond timestamps");
         }
 
         private static async Task ExpectStatus(Task<object> request, int status)
@@ -174,6 +203,7 @@ namespace CampusActivity
             {
                 await tray.Connect(server + "/api/", "first", "fixture", true);
                 first = store.Load();
+                await VerifyEditRoutes(tray);
                 tray.SetClientRecording(true);
                 await Task.Delay(30);
                 var delayedData = tray.Request("GET", "/activity/day", null);

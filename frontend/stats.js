@@ -13,14 +13,15 @@ function renderTimeStats(stats) {
         const color = utils.categoryColor(item.category);
         const row = document.createElement('div');
         row.className = 'cat-item';
-        row.innerHTML = '<div style="flex:1;"><strong></strong><div class="cat-bar"><div class="cat-bar-fill"></div></div></div>' +
-            '<div style="margin-left:12px;text-align:right;"><span></span><div class="text-muted"></div></div>';
-        row.querySelector('strong').textContent = item.category;
-        row.querySelector('span').textContent = item.total_min + ' 分钟';
-        row.querySelector('.text-muted').textContent = item.count + ' 次';
-        const bar = row.querySelector('.cat-bar-fill');
-        bar.style.width = (total ? item.total_min / total * 100 : 0) + '%';
-        bar.style.background = color;
+        const mark = document.createElement('i');
+        mark.style.backgroundColor = color;
+        const name = document.createElement('strong');
+        name.textContent = item.category;
+        const count = document.createElement('small');
+        count.textContent = item.count + ' 次 · ' + Math.round(item.total_min / total * 100) + '%';
+        const time = document.createElement('span');
+        time.textContent = item.total_min + ' 分钟';
+        row.append(mark, name, count, time);
         categoryList.append(row);
         return { label: item.category, value: item.total_min, color };
     });
@@ -33,7 +34,9 @@ function renderTimeStats(stats) {
     for (const day of stats.by_date) {
         const row = document.createElement('div');
         row.className = 'daily-item';
-        const date = document.createElement('span');
+        const date = document.createElement('a');
+        date.href = 'activity.html?date=' + day.date;
+        date.setAttribute('aria-label', '查看 ' + day.date + ' 的时间线');
         date.textContent = day.date;
         const minutes = document.createElement('span');
         minutes.textContent = day.total_min + ' 分钟';

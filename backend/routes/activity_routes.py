@@ -1,11 +1,14 @@
 """Authenticated, replay-safe collection and cross-device views of foreground activity."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date, timedelta
 import time
 
 from flask import Blueprint, g, jsonify, request
-from activity import DAY_MS, daily_totals, intervals, midnight, summarize, today
+from activity import (
+    DAY_MS, TIME_FIELDS, daily_spans, daily_totals, intervals, invalidate_reports,
+    midnight, resolve_projects, summarize, today,
+)
 from auth import login_required
 from models import get_db
 
@@ -76,6 +79,72 @@ def _date_arg(key):
     return date.fromisoformat(value) if value is not None else today()
 
 
+@activity_bp.post("/activity/corrections")
+@login_required
+def correct_activity():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="请选择一段自动活动"), 400
+    device, ids = data.get("device_id"), data.get("event_ids")
+    if not isinstance(ids, list) or not ids or any(
+        not isinstance(value, str) or not value.strip() or len(value) > 128 for value in (device, *ids)
+    ) or len(set(ids)) != len(ids):
+        return jsonify(error="设备或活动 ID 无效"), 400
+    reset = data.get("reset", False)
+    if type(reset) is not bool:
+        return jsonify(error="请指定是否撤销修改"), 400
+    if not reset:
+        title, project = data.get("title"), data.get("project")
+        if not isinstance(title, str) or len(title) > 1024 or not isinstance(project, str) or len(project) > 256:
+            return jsonify(error="标题或项目名格式无效"), 400
+        title, project = title.strip(), project.strip()
+    with closing(get_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        # A merged segment may contain more event IDs than SQLite permits in one IN list.
+        rows = []
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            rows.extend(db.execute(f"""
+                SELECT i.id, i.start_ms, i.end_ms, c.title, c.project
+                FROM activity_intervals i LEFT JOIN activity_corrections c USING(user_id, device_id, id)
+                WHERE i.user_id = ? AND i.device_id = ? AND i.id IN ({','.join('?' * len(chunk))})
+            """, (g.user_id, device, *chunk)))
+        if len(rows) != len(ids):
+            return jsonify(error="活动不存在，请刷新后重试"), 404
+        if reset:
+            changed = [r for r in rows if r["title"] is not None]
+            db.executemany("DELETE FROM activity_corrections WHERE user_id=? AND device_id=? AND id=?",
+                           ((g.user_id, device, r["id"]) for r in changed))
+        else:
+            changed = [r for r in rows if (r["title"], r["project"]) != (title, project)]
+            db.executemany("""
+                INSERT INTO activity_corrections(user_id, device_id, id, title, project) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, device_id, id) DO UPDATE
+                SET title = excluded.title, project = excluded.project
+            """, ((g.user_id, device, r["id"], title, project) for r in changed))
+        invalidate_reports(db, g.user_id, (day.isoformat() for r in changed
+                                           for day, _ in daily_spans(r["start_ms"], r["end_ms"])))
+    return jsonify(corrected=not reset, updated=len(changed))
+
+
+@contextmanager
+def _rule_change(db, platform, app, needle):
+    # Only dates whose resolved project actually changes need a new provider call.
+    if not db.execute("SELECT 1 FROM daily_report_jobs WHERE user_id = ? LIMIT 1", (g.user_id,)).fetchone():
+        yield
+        return
+    rows = [r for r in db.execute("""
+        SELECT i.* FROM activity_intervals i LEFT JOIN activity_corrections c USING(user_id, device_id, id)
+        WHERE i.user_id = ? AND i.platform = ? AND i.app = ? AND c.id IS NULL
+    """, (g.user_id, platform, app)) if needle in r["title"].casefold()]
+    before = resolve_projects(db, g.user_id, rows)
+    yield
+    after = resolve_projects(db, g.user_id, rows)
+    invalidate_reports(db, g.user_id, (day.isoformat() for a, b in zip(before, after)
+                                       if a["project"] != b["project"]
+                                       for day, _ in daily_spans(a["start_ms"], a["end_ms"])))
+
+
 @activity_bp.post("/activity/rules")
 @login_required
 def set_project_rule():
@@ -92,11 +161,13 @@ def set_project_rule():
     if platform not in ("windows", "android"):
         return jsonify(error="未知设备平台"), 400
     with closing(get_db()) as db, db:
-        db.execute(
-            """INSERT INTO activity_rules (user_id, platform, app, needle, project) VALUES (?, ?, ?, ?, ?)
-               ON CONFLICT(user_id, platform, app, needle) DO UPDATE SET project = excluded.project""",
-            (g.user_id, platform, app, needle.casefold(), project),
-        )
+        db.execute("BEGIN IMMEDIATE")
+        with _rule_change(db, platform, app, needle.casefold()):
+            db.execute(
+                """INSERT INTO activity_rules (user_id, platform, app, needle, project) VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(user_id, platform, app, needle) DO UPDATE SET project = excluded.project""",
+                (g.user_id, platform, app, needle.casefold(), project),
+            )
     return jsonify(project=project)
 
 
@@ -104,9 +175,13 @@ def set_project_rule():
 @login_required
 def remove_project_rule(rule_id):
     with closing(get_db()) as db, db:
-        removed = db.execute("DELETE FROM activity_rules WHERE user_id = ? AND id = ?", (g.user_id, rule_id))
-        if not removed.rowcount:
+        db.execute("BEGIN IMMEDIATE")
+        rule = db.execute("SELECT platform, app, needle FROM activity_rules WHERE user_id = ? AND id = ?",
+                          (g.user_id, rule_id)).fetchone()
+        if not rule:
             return jsonify(error="归属规则不存在"), 404
+        with _rule_change(db, *rule):
+            db.execute("DELETE FROM activity_rules WHERE user_id = ? AND id = ?", (g.user_id, rule_id))
     return jsonify(removed=rule_id)
 
 
@@ -139,7 +214,7 @@ def heatmap():
     start, stop = midnight(first), midnight(end) + DAY_MS
     with closing(get_db()) as db:
         rows = db.execute(
-            """SELECT max(start_ms, ?), min(end_ms, ?) FROM activity_intervals
+            """SELECT max(start_ms, ?), min(end_ms, ?) FROM activity_ranges
                WHERE user_id = ? AND end_ms > ? AND start_ms < ?""", (start, stop, g.user_id, start, stop),
         )
         totals = daily_totals(rows)
@@ -162,10 +237,10 @@ def week_view():
     day_rows = []
     for d in days:
         projects = summary["project_days"].get(d, [])
-        day_rows.append({"date": d.isoformat(), "total_ms": sum(p["total_ms"] for p in projects), "by_project": projects})
+        day_rows.append({"date": d.isoformat(), **summary["day_totals"][d], "by_project": projects})
     return jsonify(
         start_date=first.isoformat(), end_date=days[-1].isoformat(), timezone="Asia/Shanghai",
-        total_ms=summary["total_ms"], overlap_ms=summary["overlap_ms"],
+        **{key: summary[key] for key in TIME_FIELDS},
         by_device=summary["by_device"], by_project=summary["by_project"], by_app=summary["by_app"],
         days=day_rows,
     )

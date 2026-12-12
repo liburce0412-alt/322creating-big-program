@@ -3,7 +3,7 @@
 <head>
     <meta name="theme-color" content="#f7f6f5">
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>手工统计 · CampusAI</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/pearl-system.css">
@@ -11,37 +11,25 @@
 <body>
 <header id="pearl-nav"></header>
 
-<div class="page-container">
+<main class="page-container manual-stats">
     <div class="page-header">
         <h1>手工统计</h1>
-        <p>按类别回顾手工记录的时长和已完成的番茄钟。</p>
+        <p>按条目累计，含仅时长记录。<a href="activity.html">查看去重时间线 ›</a></p>
     </div>
 
-    <div class="stats-grid" id="stats-grid">
-        <div class="card" style="text-align:center; padding:20px;">
-            <div class="big-number" id="s1">--</div>
-            <div style="font-size:0.85rem; color:var(--text-secondary); margin-top:4px;">记录总时长（分钟）</div>
-        </div>
-        <div class="card" style="text-align:center; padding:20px;">
-            <div class="big-number" id="s2">--</div>
-            <div style="font-size:0.85rem; color:var(--text-secondary); margin-top:4px;">总记录数</div>
-        </div>
-        <div class="card" style="text-align:center; padding:20px;">
-            <div class="big-number" id="s3">--</div>
-            <div style="font-size:0.85rem; color:var(--text-secondary); margin-top:4px;">番茄钟完成次数</div>
-        </div>
-        <div class="card" style="text-align:center; padding:20px;">
-            <div class="big-number" id="s4">--</div>
-            <div style="font-size:0.85rem; color:var(--text-secondary); margin-top:4px;">当前等级</div>
-        </div>
-    </div>
+    <dl class="stats-grid">
+        <div><dt>手工记录（分钟）</dt><dd id="s1">—</dd></div>
+        <div><dt>记录条数</dt><dd id="s2">—</dd></div>
+        <div><dt>完成番茄钟</dt><dd id="s3">—</dd></div>
+        <div><dt>当前等级</dt><dd id="s4">—</dd></div>
+    </dl>
 
     <div class="stats-detail-grid">
         <div class="card">
-            <div class="card-header">时间分配（按类别）</div>
-            <div style="max-width:380px; margin:0 auto;"><canvas id="pie-chart" width="300" height="300" hidden></canvas></div>
+            <div class="category-header"><h2>时间分配</h2><a href="records.html">手工记录 ›</a></div>
+            <canvas id="pie-chart" width="448" height="448" aria-hidden="true" hidden></canvas>
             <p id="pie-status" role="status" class="text-muted">正在读取时间分配…</p>
-            <div class="category-list" id="category-list" style="margin-top:12px;"></div>
+            <div id="category-list"></div>
         </div>
         <div class="card">
             <div class="card-header">最近 30 个有记录的日期</div>
@@ -54,7 +42,7 @@
         <canvas id="bar-chart" width="600" height="200" style="max-width:100%;" hidden></canvas>
         <p id="bar-status" role="status" class="text-muted">正在读取番茄钟记录…</p>
     </div>
-</div>
+</main>
 
 <script src="js/client.js"></script>
 <script src="js/api.js"></script>

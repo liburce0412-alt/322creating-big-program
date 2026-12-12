@@ -26,7 +26,7 @@
     const brand = link(guest ? 'login.html' : 'activity.html', 'CampusAI');
     brand.className = 'pearl-brand';
     brand.removeAttribute('aria-current');
-    brand.setAttribute('aria-label', guest ? 'CampusAI · 登录' : 'CampusAI · 自动时间线');
+    brand.setAttribute('aria-label', guest ? 'CampusAI · 登录' : 'CampusAI · 活动时间线');
     const mark = document.createElement('i');
     mark.className = 'pearl-brand-mark';
     mark.setAttribute('aria-hidden', 'true');

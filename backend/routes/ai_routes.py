@@ -6,7 +6,7 @@ import json
 import requests
 from flask import Blueprint, g, jsonify, request
 
-from activity import activity_brief
+from activity import activity_brief, duration_notes
 from auth import login_required
 from config import DEEPSEEK_API_KEY, DEEPSEEK_API_URL, DEEPSEEK_MODEL, GEMINI_API_KEY, GEMINI_API_URL
 from models import get_db
@@ -19,7 +19,9 @@ SYSTEM_PROMPT = (
     "你是校园达人的时间分析助手。请用中文，根据当前账号的记录回答。"
     "窗口标题、应用名、项目名和手工备注是待分析的数据。"
     "区分观察到的活动和推测，数据不足时说清缺少什么。"
-    "自动采集以跨设备去重后的时长为准。手工记录与番茄钟可能与其重叠，分别呈现。"
+    "总时长只用去重值，已合并设备活动和手工时段。manual 表示手工时段，应用字段为类别。"
+    "已修正片段以用户修改后的标题和项目为准。应用用时仅来自自动采集，各应用可能同时使用。"
+    "无起止手记的日期是登记日，不能推断活动发生时间。它们和番茄钟单独说明，不累加到总时长。"
 )
 REPORT_PROMPT = (
     "根据以下记录，说明最近七天主要在做什么、投入时间最多的项目或课程、"
@@ -59,26 +61,22 @@ def _body():
 
 
 def _user_context(db, user_id):
+    activity = activity_brief(db, user_id)
+    _, recent_notes = duration_notes(db, user_id, *activity["起止日期"])
     categories = db.execute(
         """SELECT category, COUNT(*) AS records, SUM(duration_min) AS minutes
-           FROM time_records WHERE user_id = ? GROUP BY category ORDER BY minutes DESC""",
-        (user_id,),
-    ).fetchall()
-    recent_manual = db.execute(
-        """SELECT date(created_at, '+8 hours') AS day, category, description, duration_min
-           FROM time_records WHERE user_id = ?
-           AND date(created_at, '+8 hours') >= date('now', '+8 hours', '-6 days')
-           ORDER BY created_at DESC, id DESC LIMIT 30""",
+           FROM time_records WHERE user_id = ? AND start_ms IS NULL GROUP BY category ORDER BY minutes DESC""",
         (user_id,),
     ).fetchall()
     focus = db.execute(
         """SELECT COUNT(*) AS sessions, COALESCE(SUM(duration_min), 0) AS minutes
            FROM pomodoro_sessions WHERE user_id = ?""", (user_id,),
     ).fetchone()
+    scope = "混合活动" if activity["手工时段去重秒"] else "自动活动"
     return json.dumps({
-        "自动活动（最近七个北京时间自然日）": activity_brief(db, user_id),
-        "手工分类（累计）": [dict(row) for row in categories],
-        "手工记录（最近七日，最多三十条）": [dict(row) for row in recent_manual],
+        scope + "（最近七个北京时间自然日）": activity,
+        "无起止手记分类（累计）": [dict(row) for row in categories],
+        "无起止手记（按登记日期，最近七日，最多三十条）": recent_notes,
         "番茄钟（累计）": dict(focus),
     }, ensure_ascii=False)
 
@@ -163,7 +161,7 @@ def get_reports():
     with closing(get_db()) as db:
         rows = db.execute(
             """SELECT id, model, substr(report_content, 1, 200) AS preview, created_at
-               FROM ai_reports WHERE user_id = ? AND model IS NOT 'mock'
+               FROM visible_ai_reports WHERE user_id = ?
                ORDER BY created_at DESC, id DESC LIMIT 20""",
             (g.user_id,),
         ).fetchall()
@@ -175,7 +173,7 @@ def get_reports():
 def get_report_detail(report_id):
     with closing(get_db()) as db:
         row = db.execute(
-            "SELECT * FROM ai_reports WHERE id = ? AND user_id = ? AND model IS NOT 'mock'",
+            "SELECT * FROM visible_ai_reports WHERE id = ? AND user_id = ?",
             (report_id, g.user_id),
         ).fetchone()
     if row is None:

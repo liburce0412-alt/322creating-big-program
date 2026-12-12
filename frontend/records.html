@@ -1,127 +1,22 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
 <head>
-    <meta name="theme-color" content="#f7f6f5">
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f8f6f3">
     <title>手工记录 · CampusAI</title>
-    <link rel="stylesheet" href="css/style.css">
-    <style>
-.records-table th, .records-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
-.records-table th { font-weight: 600; color: var(--text-secondary); font-size: 0.85rem; }
-.records-table tr:hover { background: var(--bg); }
-.records-table tr:has(input:checked) { background: var(--primary-light); }
-.record-category { display: inline-block; border-radius: 12px; padding: 2px 10px; font-size: 0.8rem; }
-#pagination { align-items: center; }
-.filter-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.filter-tab { padding: 6px 14px; border-radius: 16px; font: inherit; font-size: 0.85rem; color: var(--text); cursor: pointer; border: 1px solid var(--border); background: var(--bg-card); }
-.filter-tab.active { background: var(--primary); color: white; border-color: var(--primary); }
-.empty-state { text-align: center; padding: 48px 20px; color: var(--text-light); }
-.record-tools, .record-search, .record-actions { display: flex; gap: 8px; }
-.record-tools { flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 8px 0; }
-.record-search { flex: 1 1 230px; max-width: 360px; min-width: 0; }
-.record-search input { flex: 1; min-width: 0; }
-.record-actions { flex-wrap: wrap; }
-.modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center; }
-.modal-overlay.show { display: flex; }
-.modal { background: var(--bg-card); border-radius: var(--radius); padding: 24px; width: 90%; max-width: 460px; box-shadow: var(--shadow-lg); }
-    </style>
+    <link rel="stylesheet" href="activity/pearl.css">
     <link rel="stylesheet" href="css/pearl-system.css">
 </head>
 <body>
-<header id="pearl-nav"></header>
-
-<div class="page-container">
-    <div class="page-header">
-        <h1>手工记录</h1>
-        <p>补记线下学习、阅读和其他活动。</p>
-    </div>
-
-    <div class="card">
-        <div class="card-header">搜索 & 操作</div>
-        <div class="record-tools">
-            <div class="record-search">
-                <input type="search" id="search-input" class="form-input" placeholder="搜索关键词" aria-label="搜索手工记录">
-                <button id="btn-search" class="btn btn-primary btn-sm">搜索</button>
-            </div>
-            <div class="record-actions">
-                <button id="btn-delete" class="btn btn-outline btn-sm" disabled>删除</button>
-                <button id="btn-edit" class="btn btn-outline btn-sm" disabled>编辑</button>
-                <button id="btn-add" class="btn btn-primary btn-sm">添加记录</button>
-                <button id="btn-refresh" class="btn btn-outline btn-sm" aria-label="刷新记录" title="刷新记录">↻</button>
-            </div>
-        </div>
-    </div>
-
-    <div class="filter-tabs" id="filter-tabs" role="group" aria-label="按类别筛选手工记录">
-        <button type="button" class="filter-tab active" data-cat="" aria-pressed="true">全部</button>
-        <button type="button" class="filter-tab" data-cat="学习" aria-pressed="false">学习</button>
-        <button type="button" class="filter-tab" data-cat="读书" aria-pressed="false">读书</button>
-        <button type="button" class="filter-tab" data-cat="运动" aria-pressed="false">运动</button>
-        <button type="button" class="filter-tab" data-cat="编程" aria-pressed="false">编程</button>
-        <button type="button" class="filter-tab" data-cat="娱乐" aria-pressed="false">娱乐</button>
-        <button type="button" class="filter-tab" data-cat="社交" aria-pressed="false">社交</button>
-        <button type="button" class="filter-tab" data-cat="工作" aria-pressed="false">工作</button>
-        <button type="button" class="filter-tab" data-cat="其他" aria-pressed="false">其他</button>
-    </div>
-
-    <div class="card">
-        <div id="records-container">
-            <div class="empty-state" id="records-status" role="status">正在读取时间记录…</div>
-            <div id="records-list" hidden>
-                <div class="table-wrapper" style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
-                <table class="records-table" style="width:100%; border-collapse:collapse;">
-                    <thead><tr>
-                        <th style="text-align:left; padding:10px 12px; border-bottom:1px solid var(--border);">类别</th>
-                        <th style="text-align:left; padding:10px 12px; border-bottom:1px solid var(--border);">描述</th>
-                        <th style="text-align:left; padding:10px 12px; border-bottom:1px solid var(--border);">时长</th>
-                        <th style="text-align:left; padding:10px 12px; border-bottom:1px solid var(--border);">时间</th>
-                        <th style="text-align:left; padding:10px 12px; border-bottom:1px solid var(--border);">选择</th>
-                    </tr></thead>
-                    <tbody id="records-body"></tbody>
-                </table>
-                </div>
-                <div style="display:flex; justify-content:center; gap:8px; margin-top:16px;" id="pagination"></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- 添加/编辑弹窗 -->
-<div class="modal-overlay" id="modal-overlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:1000; justify-content:center; align-items:center;">
-    <div class="modal" style="background:var(--bg-card); border-radius:var(--radius); padding:24px; width:90%; max-width:460px; box-shadow:var(--shadow-lg);">
-        <h2 id="modal-title">添加时间记录</h2>
-        <div style="margin:14px 0;">
-            <label class="form-label">类别 *</label>
-            <select id="input-category" class="form-input">
-                <option value="">选择...</option>
-                <option>学习</option><option>读书</option><option>运动</option>
-                <option>编程</option><option>娱乐</option><option>社交</option>
-                <option>工作</option><option>其他</option>
-            </select>
-        </div>
-        <div style="margin:14px 0;">
-            <label class="form-label">描述</label>
-            <input type="text" id="input-description" class="form-input" placeholder="做了什么...">
-        </div>
-        <div style="margin:14px 0;">
-            <label class="form-label">时长（分钟）*</label>
-            <input type="number" id="input-duration" class="form-input" min="1" placeholder="例如: 60">
-        </div>
-        <div style="display:flex; gap:12px; justify-content:flex-end; margin-top:20px;">
-            <button id="btn-cancel" class="btn btn-outline">取消</button>
-            <button id="btn-save" class="btn btn-primary">保存</button>
-        </div>
-        <input type="hidden" id="edit-id" value="">
-    </div>
-</div>
-
-<script src="js/client.js"></script>
-<script src="js/api.js"></script>
-<script src="js/auth.js?v=2"></script>
-<script src="js/pearl-nav.js"></script>
-<script src="js/utils.js?v=2"></script>
-<script src="records.js"></script>
-
+    <img id="pearl-backdrop" src="assets/pearl-scene.webp" data-glisse-backdrop="" alt="" aria-hidden="true">
+    <header id="pearl-nav"></header>
+    <div id="records-app"><p class="boot-status" role="status">正在读取手工记录…</p></div>
+    <script src="js/client.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="activity/calendar.js"></script>
+    <script src="activity/timeline.bundle.js"></script>
+    <script src="js/pearl-nav.js"></script>
 </body>
 </html>

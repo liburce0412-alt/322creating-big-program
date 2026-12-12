@@ -13,7 +13,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace CampusActivity
 {
-    internal static class ClientTests
+    internal static partial class ClientTests
     {
         private sealed class TestTransport : DelegatingHandler
         {
@@ -179,7 +179,11 @@ namespace CampusActivity
                 await Page(view, path);
                 Check(await view.ExecuteScriptAsync("document.body.innerText.length > 10") == "true", "embedded " + path);
                 Data(await Bridge(view, "session", null));
-                if (path == "/activity.html") await VerifyViews(view, captures);
+                if (path == "/activity.html")
+                {
+                    await VerifyViews(view, captures);
+                    await VerifyMixedRecords(view, activityDate, captures);
+                }
                 if (path == "/achievements.html")
                     await Wait(async () => await view.ExecuteScriptAsync(
                         "Boolean(document.querySelector('.day-cell[data-date]') && document.querySelector('#milestone-grid > *'))")
@@ -212,10 +216,16 @@ namespace CampusActivity
             Console.WriteLine("PASS WebView2 registration and login, timeline, achievements, AI page, controlled start/pause, settings, token revocation and tray");
         }
 
+        // Minutes per preceding day, in reverse chronological order.
+        private static readonly int[] PreviousCodingMinutes = { 85, 132, 43, 116, 78, 51 };
+        private const int DailyReadingMinutes = 35;
+
         private static async Task<string> AddTestActivities(Tray tray)
         {
-            var local = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8));
-            if (local.Hour < 3) local = new DateTimeOffset(local.Date.AddHours(-4), local.Offset);
+            // Stable clock times let the same form inputs exercise overlaps on every run.
+            var clock = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8));
+            var local = new DateTimeOffset(clock.Date.AddHours(11).AddMinutes(10), clock.Offset);
+            if (local > clock) local = local.AddDays(-1);
             long now = local.ToUnixTimeMilliseconds();
             Func<int, int, string, string, string, bool, Activity> item = (from, to, app, title, project, mobile) =>
                 new Activity {
@@ -231,12 +241,11 @@ namespace CampusActivity
                 item(48, 13, "PowerPoint", "期末答辩.pptx", "软件工程", false),
                 item(10, 0, "备忘录", "整理本周学习笔记", "课程复习", true)
             };
-            var durations = new[] { 85, 132, 43, 116, 78, 51 };
-            for (int i = 0; i < durations.Length; i++)
+            for (int i = 0; i < PreviousCodingMinutes.Length; i++)
             {
                 int start = (int)local.TimeOfDay.TotalMinutes + 1440 * (i + 1) - 540;
-                events.Add(item(start, start - durations[i], "Visual Studio Code", "每日算法练习", "数据结构课设", false));
-                events.Add(item(start - 240, start - 275, "微信读书", "设计中的设计", "课外阅读", true));
+                events.Add(item(start, start - PreviousCodingMinutes[i], "Visual Studio Code", "每日算法练习", "数据结构课设", false));
+                events.Add(item(start - 240, start - 240 - DailyReadingMinutes, "微信读书", "设计中的设计", "课外阅读", true));
             }
             var receipt = (Dictionary<string, object>)await tray.Request("POST", "/activity/events", new { events = events });
             Check(Convert.ToInt32(receipt["accepted"]) == events.Count, "controlled activity ingestion");
@@ -246,6 +255,14 @@ namespace CampusActivity
         private static Task Rendered(WebView2 view, string condition, string label)
         {
             return Wait(async () => await view.ExecuteScriptAsync("Boolean(" + condition + ")") == "true", label);
+        }
+
+        private static async Task PressKey(WebView2 view, string key, int virtualKey)
+        {
+            // Only the isolated test WebView receives these keys, regardless of desktop focus.
+            foreach (string type in new[] { "rawKeyDown", "keyUp" })
+                await view.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
+                    LocalStore.Json.Serialize(new { type = type, key = key, code = key, windowsVirtualKeyCode = virtualKey }));
         }
 
         private static async Task Choose(WebView2 view, string selector, string value)
@@ -260,10 +277,11 @@ namespace CampusActivity
 
         private static async Task VerifyViews(WebView2 view, string captures)
         {
+            const string appFilter = ".journal-filter select[aria-label=按应用筛选]";
             await Rendered(view, "document.querySelectorAll('.journal-row').length === 6 && " +
-                "document.querySelectorAll('.journal-filter option').length === 7", "six activities and app selector");
-            if (captures != null) await Capture(view, captures, "windows-activity.png");
-            await Choose(view, ".journal-filter select", "PowerPoint");
+                "document.querySelectorAll('" + appFilter + " option').length === 7", "six activities and app selector");
+            if (captures != null) await CaptureTimeline(view, captures, "windows-activity.png");
+            await Choose(view, appFilter, "PowerPoint");
             await Rendered(view, "document.querySelectorAll('.journal-row').length === 1 && " +
                 "document.querySelector('.journal-row').textContent.includes('期末答辩.pptx')", "app filter");
             await view.ExecuteScriptAsync("[...document.querySelectorAll('.view-switch button')].find(b => b.textContent.trim() === '设备').click()");
@@ -276,9 +294,9 @@ namespace CampusActivity
             if (captures != null) await Capture(view, captures, "windows-devices.png");
             await view.ExecuteScriptAsync("document.querySelector('button.app-rank').click()");
             await Rendered(view, "document.querySelectorAll('.journal-row').length === 1 && " +
-                "document.querySelector('.journal-filter select').value === 'Visual Studio Code' && " +
+                "document.querySelector('" + appFilter + "').value === 'Visual Studio Code' && " +
                 "document.querySelector('.journal-row').textContent.includes('排序算法.cpp')", "rank to matching activity");
-            await Choose(view, ".journal-filter select", "");
+            await Choose(view, appFilter, "");
             await Rendered(view, "document.querySelectorAll('.journal-row').length === 6", "clear app filter");
             await view.ExecuteScriptAsync("[...document.querySelectorAll('.view-switch button')].find(b => b.textContent.trim() === '周报').click()");
             await Rendered(view, "document.querySelector('.project-week-fill') && document.querySelector('.project-week-record') && " +

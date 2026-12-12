@@ -19,7 +19,7 @@ def syncClientAssets = tasks.register('syncClientAssets', ClientAssetsSync) {
         into 'web'
         include 'client.html', 'login.html', 'register.html', 'activity.html', 'achievements.html',
                 'ai-report.html', 'dashboard.html', 'records.html', 'stats.html', 'pomodoro.html', 'admin.html',
-                'records.js', 'stats.js', 'css/**/*.css', 'js/**/*.js', 'activity/*.css',
+                'stats.js', 'css/**/*.css', 'js/**/*.js', 'activity/*.css',
                 'activity/calendar.js', 'activity/achievements.js', 'activity/timeline.bundle.js',
                 'activity/THIRD-PARTY-NOTICES.txt', 'assets/**'
     }
@@ -38,8 +38,8 @@ android {
         applicationId 'cn.campus.activity'
         minSdk 29
         targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

@@ -616,7 +616,7 @@ function reportView(view) {
     element('show-report').setAttribute('aria-pressed', String(!history));
     if (history) loadReports();
     else if (!element('generate-status').textContent && element('report-content').hidden) {
-        notice('generate-status', canRequest() ? '根据最近七天的活动记录生成周报。' : '请先在模型设置中配置可用模型。');
+        notice('generate-status', canRequest() ? '结合近七天的设备活动与手工补记生成周报，重叠时间只算一次。' : '请先在模型设置中配置可用模型。');
     }
 }
 function displayReport(content, model, date) {

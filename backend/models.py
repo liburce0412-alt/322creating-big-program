@@ -1,8 +1,8 @@
 """
 models.py —— SQLite 数据库模型定义 & 初始化
 """
+from contextlib import closing
 import sqlite3
-import os
 from config import DATABASE
 
 
@@ -16,9 +16,21 @@ def get_db():
 
 
 def init_db():
-    """初始化数据库：创建所有表（如果不存在）"""
-    conn = get_db()
-    cursor = conn.cursor()
+    """启动和升级共用，先取得写锁，避免多个 WSGI 进程重复添加同一列。"""
+    with closing(get_db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _create_schema(conn.cursor())
+    print("✅ Database initialized successfully.")
+
+
+def _add_columns(cursor, table, definitions):
+    existing = {r["name"] for r in cursor.execute(f"PRAGMA table_info({table})")}
+    for name, definition in definitions.items():
+        if name not in existing:
+            cursor.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+
+
+def _create_schema(cursor):
     cursor.execute("CREATE TABLE IF NOT EXISTS instance_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL)")
     cursor.execute("INSERT OR IGNORE INTO instance_keys VALUES ('jwt', lower(hex(randomblob(32))))")
 
@@ -34,6 +46,8 @@ def init_db():
             created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+
+    _add_columns(cursor, "users", {"is_admin": "INTEGER DEFAULT 0"})
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS client_sessions (
@@ -57,6 +71,13 @@ def init_db():
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )
     """)
+
+    # 旧手记只有时长。两个空值明确表示未知时段，不能拿创建时间反推。
+    _add_columns(cursor, "time_records", {
+        "start_ms": "INTEGER", "end_ms": "INTEGER", "project": "TEXT NOT NULL DEFAULT ''",
+    })
+    cursor.execute("""CREATE INDEX IF NOT EXISTS idx_time_records_range
+                      ON time_records(user_id, end_ms, start_ms) WHERE start_ms IS NOT NULL""")
 
     # ========== 番茄钟完成记录表 ==========
     cursor.execute("""
@@ -138,6 +159,24 @@ def init_db():
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_activity_range ON activity_intervals(user_id, end_ms, start_ms)")
     cursor.execute("""
+        CREATE TABLE IF NOT EXISTS activity_corrections (
+            user_id INTEGER NOT NULL,
+            device_id TEXT NOT NULL,
+            id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            project TEXT NOT NULL,
+            PRIMARY KEY (user_id, device_id, id),
+            FOREIGN KEY (user_id, device_id, id)
+                REFERENCES activity_intervals(user_id, device_id, id) ON DELETE CASCADE
+        )
+    """)
+    cursor.execute("""
+        CREATE VIEW IF NOT EXISTS activity_ranges AS
+        SELECT user_id, start_ms, end_ms FROM activity_intervals
+        UNION ALL
+        SELECT user_id, start_ms, end_ms FROM time_records WHERE start_ms IS NOT NULL
+    """)
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS activity_rules (
             id INTEGER PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -172,10 +211,13 @@ def init_db():
             PRIMARY KEY(user_id, day)
         )
     """)
-
-    conn.commit()
-    conn.close()
-    print("✅ Database initialized successfully.")
+    # Removing the last entry archives its daily report without deleting its history.
+    cursor.execute("""
+        CREATE VIEW IF NOT EXISTS visible_ai_reports AS
+        SELECT r.* FROM ai_reports AS r WHERE r.model IS NOT 'mock' AND NOT EXISTS (
+            SELECT 1 FROM daily_report_jobs j WHERE j.report_id = r.id AND j.sample_count = 0
+        )
+    """)
 
 
 if __name__ == "__main__":

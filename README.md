@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**校园活动时间线** · 自动记录 Windows 与 Android 活动，按项目和课程统计投入，在玻璃球 AI 页回顾一天。
+**校园活动时间线** · 自动记录 Windows 与 Android 活动，补记上课、运动和睡眠，按去重时间回顾课程投入。
 
 [![Python](https://img.shields.io/badge/Python-3.12%20%7C%203.13-3776AB?logo=python&logoColor=white)]()
 [![Flask](https://img.shields.io/badge/Flask-3.1-000?logo=flask&logoColor=white)]()
@@ -39,30 +39,28 @@
 
 ## 项目简介
 
-CampusAI 校园达人是面向小组的独立活动记录工具。在 Android 或 Windows 客户端登录后，可以开始和暂停本机记录，也可以查看两端合并的时间线、项目周报、年度热力图和成就，或打开 AI 对话。手工记录和番茄钟保留各自的统计口径。
+CampusAI 校园达人是面向小组的独立活动记录工具。在 Android 或 Windows 客户端登录后，可以开始和暂停本机记录，也可以查看两端合并的时间线、项目周报、年度热力图和成就，或打开 AI 对话。带起止时间的补记和设备活动共用时间线。仅记时长的旧手记和番茄钟保留各自的统计。
 
 ### 先开始记录
 
 1. 在客户端注册，另一端用同一账号登录。新安装默认连接 `https://campusai.campus3ai.xyz/pearl`，已经设置过的客户端会沿用原服务地址。需要切换服务时先同步待传记录，再退出重登。
 2. 每台设备分别点「开始记录」。手机按提示授予使用情况访问，按需选择可读取标题的应用。电脑锁屏、休眠和持续闲置时停止累计。
-3. 回到「时间线」查看最新活动，用应用筛选框缩小范围。点「设备」中的应用可直接回看对应片段。周报按项目或日期追溯。
-4. 想用 AI 时，在「AI 洞察」的模型设置里填写个人密钥。当前线上服务没有共享模型密钥，自动日报保持关闭。个人请求会经同步服务发送到所选模型，可能包括应用名、标题和记录摘要。
+3. 回到「时间线」，点「＋ 补记」选择日期和时段，也可以点轨道空白处或两段活动之间的「＋ 补记」自动带入时间。跨夜时把结束日期选为次日。补记与修正都需要联网保存。
+4. 点开补记可以编辑或删除。选中自动记录后，点「修正记录」改这段的标题和项目，点「撤销修正」可恢复自动归属。「按标题归属」适用于同一平台和应用中匹配的历史与后续记录。
+5. 在「设备」中点应用可筛选对应片段。「项目」和「周报」可按课程或日期追溯，年度热力图上的日期可以打开当天时间线。
+6. 想用 AI 时，在「AI 洞察」的模型设置里填写个人密钥。当前线上服务没有共享模型密钥，自动日报保持关闭。个人请求会经同步服务发送到所选模型，可能包括应用名、标题和手工补记摘要。
 
-自动采集记录设备活动时段，不能直接衡量专注程度。Android 的后台周期由系统安排，回到客户端会主动补采。两端按事件标识重试，按时间区间合并设备间重叠的部分。
+自动采集记录设备活动时段，不能直接衡量专注程度。Android 的后台周期由系统安排，回到客户端会主动补采。两端按事件标识重试。时间线、项目周报与热力图按北京时间零点分日，对设备与手工时段取并集。比如设备已记录 70 分钟，补记 30 分钟，其中 10 分钟重叠，当天共计 90 分钟。
 
 ---
 
 ## 功能特性
 
-### 📝 时间记录（柳比歇夫法）
+### 📝 混合记录
 
-记录每天的活动时间，支持多维度分类和分析。
-
-- **CRUD 操作** — 新增、编辑、删除、列表查询，支持分页
-- **分类管理** — 学习/读书/运动/编程/娱乐/社交/工作/其他，颜色编码
-- **关键词搜索** — 在当前账号的描述和类别中查找文字。
-- **编辑和删除** — 编辑记录保留原来的 `created_at`。
-- **实时统计** — 按类别汇总时长、按日期趋势、总记录数
+- 在时间线随手补记，自定义类别、描述、项目或课程。点击「全天」展开 24 小时轨道，点「聚焦」回到有活动的时段。
+- 「更多 → 手工记录」可按类别筛选，或搜索描述、类别和项目。点一条仅记时长的旧记录，勾选填写起止时间即可加入时间线。编辑保留原登记时间。
+- 「手工统计」按条目累计时长，包含没有起止时间的记录。跨日补记按自然日分摊。需要查看去重用时时以时间线为准。
 
 ### 🍅 番茄钟
 
@@ -75,7 +73,7 @@ CampusAI 校园达人是面向小组的独立活动记录工具。在 Android �
 
 ### 🏆 成就系统
 
-Caesar 的 16 枚徽章沿用「第一束光」「初见山峰」「稳定节奏」等名称和几何外框，并使用客户端统一的暖色。连续活动在设备间取并集，记录器分批上传的同一段活动只计一次。专注类成就读已完成的番茄钟，手记类成就读实际填写的备注。年度热力图按北京时间零点分日，选中日期可打开当天时间线。
+Caesar 的 16 枚徽章沿用「第一束光」「初见山峰」「稳定节奏」等名称和几何外框，并使用客户端统一的暖色。带起止时间的补记和设备活动取并集，记录器分批上传的同一段活动只计一次。专注类成就读已完成的番茄钟，手记类成就读实际填写的备注。年度热力图按北京时间零点分日，选中日期可打开当天时间线。
 
 原有账号勋章仍按下表解锁。
 
@@ -94,7 +92,7 @@ Caesar 的 16 枚徽章沿用「第一束光」「初见山峰」「稳定节奏
 
 ### 🤖 AI 智能分析
 
-玻璃球使用 Caesar 的光谱着色器、场景背景和对话布局。模型接收当前账号的活动片段、项目用时、手工记录和专注统计。
+玻璃球使用 Caesar 的光谱着色器、场景背景和对话布局。模型接收当前账号的设备活动、补记、修正后的归属和去重汇总。仅记时长的手记按登记日作为补充，不推算起止时间。
 
 - **模型选择** — DeepSeek 或 Gemini。
 - **历史与对话** — 模型实际返回内容后，按账号保存报告或完整一轮对话。已标记为演示的旧报告从历史列表中排除。
@@ -118,7 +116,7 @@ Caesar 的 16 枚徽章沿用「第一束光」「初见山峰」「稳定节奏
 ### 响应式界面
 
 - 两端共用暖白珠光底图、石墨文字、珊瑚色主按钮和录制状态。手机顶部可直接打开 AI，「更多」可以进入成就和记录设置。
-- Glisse 提供时间线的日期控件、视图切换和详情面板。桌面并排展示活动与详情，手机点开活动时从底部展开详情。
+- Glisse 提供时间线的日期控件、视图切换和详情面板。桌面左侧看活动、右侧编辑，手机点开活动从底部展开详情与表单。
 - AI 玻璃球沿用 Caesar 的黑银镜面、折射和动态波纹，球芯高光随波纹呈现珊瑚色和香槟色。年度热力图的日期可以直接打开当天的活动。
 
 ---
@@ -235,13 +233,13 @@ make clean && make
 - **Android** 安装 `PearlActivity-debug.apk`，在应用内登录同一账号，点「开始记录」并按系统提示允许使用情况访问。要读取可见标题，在「更多 → 记录设置」选择应用并开启无障碍服务。[Android 构建与权限设置](collectors/android/README.md)
 - **查看与分析** 在任一端点开时间线中的片段，可查看标题、设备、时段和重叠用时。把标题中的固定文字关联到项目或课程后，历史和后续匹配记录会一起归类。「周报」可以按项目查看每天的明细，「AI 洞察」可以对话或查看报告。
 
-两个记录器都保存尚未确认的上传内容。服务器以账号、设备、事件 ID 识别重传。设备使用时间去重后计入热力图，按设备查看时各自保留完整时长。并行出现两个已知项目时显示「多项目并行」，缺少归属证据时显示「未归属」。
+两个记录器都保存尚未确认的上传内容。服务器以账号、设备、事件 ID 识别重传。设备和补记的时段去重后计入热力图。设备用时和应用排行只统计自动记录。并行出现两个已知项目时显示「多项目并行」，缺少归属证据时显示「未归属」。
 
 ### 6. 配置 AI 分析
 
 服务器可设 `DEEPSEEK_API_KEY` 或 `GEMINI_API_KEY`。个人密钥在 AI 页的模型设置中填写。模型未配置时仍可查看时间线、项目用时、热力图和成就进度。
 
-在 AI 模型设置开启「自动日报」后，从开启当天起，服务会把已经结束且有活动的北京时间自然日交给所选模型。日报使用服务端密钥。迟到的活动更新同一份报告，失败详情可在设置中查看并重试。`run.bat` 或 `python backend/app.py` 会启动日报任务。使用 Gunicorn 时另外运行 `python backend/daily_reports.py`，单次处理可加 `--once`。
+在 AI 模型设置开启「自动日报」后，从开启当天起，服务会把已经结束且有活动的北京时间自然日交给所选模型。日报使用服务端密钥。迟到的活动、补记与修正可触发受影响日期的报告更新，失败详情可在设置中查看并重试。`run.bat` 或 `python backend/app.py` 会启动日报任务。使用 Gunicorn 时另外运行 `python backend/daily_reports.py`，单次处理可加 `--once`。
 
 默认模型是 `deepseek-flash` 和 `gemini-3.5-flash`，可分别通过 `DEEPSEEK_MODEL` 和 `GEMINI_MODEL` 指定同一供应商支持的模型。[DeepSeek 模型目录](https://api-docs.deepseek.com/quick_start/pricing/) · [Gemini 模型说明](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash)
 
@@ -327,12 +325,14 @@ Authorization: Bearer <token>
 
 #### 新增记录
 
+带时段的补记提交整分钟 Unix 毫秒，结束时间不得晚于当前时间。服务端由起止计算分钟数。仅记时长时，省略 `start_ms` 和 `end_ms`，改传正整数 `duration_min`。
+
 ```http
 POST /api/time-records
 Authorization: Bearer <token>
 Content-Type: application/json
 
-{"category": "学习", "description": "复习高等数学", "duration_min": 90}
+{"category":"上课","description":"课堂讨论","project":"数据结构","start_ms":1775005800000,"end_ms":1775007600000}
 ```
 
 #### 获取记录列表
@@ -343,6 +343,8 @@ Authorization: Bearer <token>
 ```
 
 #### 编辑记录（保留 created_at）
+
+调整时段时同时传入 `start_ms` 和 `end_ms`。未提交起止时间时，已定时段保持不变。下例编辑一条仅记时长的手记。
 
 ```http
 PUT /api/time-records/1
@@ -359,7 +361,7 @@ DELETE /api/time-records/1
 Authorization: Bearer <token>
 ```
 
-#### 自动活动
+#### 设备采集与混合时间线
 
 采集器使用登录返回的 Bearer token。起止时间为 UTC Unix 毫秒，区间包含起点、不含终点。
 
@@ -379,8 +381,11 @@ Content-Type: application/json
 | `GET /api/activity/day?date=YYYY-MM-DD&include=project_timeline` | 按项目归属拆分并去重的活动区间及来源 |
 | `GET /api/activity/week?date=YYYY-MM-DD` | 周一至周日的逐日用时、每日项目明细、设备及应用统计 |
 | `GET /api/activity/heatmap?end=YYYY-MM-DD&days=91` | 连续 1 至 366 个北京时间自然日的去重用时 |
+| `POST /api/activity/corrections` | 提交 `device_id`、所选片段的 `event_ids`、`title` 和 `project`。用 `reset: true` 代替标题和项目可撤销，保留原始采集数据 |
 | `POST /api/activity/rules` | 按平台、应用、标题固定部分归入项目 |
 | `DELETE /api/activity/rules/<id>` | 取消当前账号的规则 |
+
+日、周及周内分日均满足 `total_ms = auto_ms + manual_ms - manual_overlap_ms`。前两项来源时长各自先去重，`overlap_ms` 单独表示设备间并行时间。时间线中的补记使用 `platform: "manual"`，跨日编辑取 `record_start_ms` 和 `record_end_ms`，日内展示取裁剪后的 `start_ms` 和 `end_ms`。
 
 日和周响应的 `by_app` 按用时降序列出 `app` 和 `total_ms`。同名应用的时间取并集，不同应用可能并行，因此不要把各行相加作为总时长。
 
@@ -485,6 +490,8 @@ GET /api/health
 
 ```
 users (1) ──< time_records (N)
+users (1) ──< activity_intervals (N) ── activity_corrections (0 或 1)
+users (1) ──< activity_rules (N)
 users (1) ──< pomodoro_sessions (N)
 users (1) ──< achievements (N)
 users (1) ──< chat_history (N)
@@ -512,6 +519,8 @@ users (1) ──< ai_reports (N)
 | user_id | INTEGER FK | 用户 |
 | category | TEXT | 分类 |
 | description | TEXT | 描述 |
+| project | TEXT | 项目或课程 |
+| start_ms / end_ms | INTEGER | 补记起止毫秒，只有时长时均为空 |
 | duration_min | INTEGER | 时长（分钟） |
 | created_at | TIMESTAMP | 创建时间 |
 
@@ -585,7 +594,7 @@ make clean && make
 | 文字与操作 | 石墨文字 `#2b2928`，次级文字 `#665f5c`，珊瑚陶色主操作 `#994b3b` |
 | 导航 | 顶部固定可见，主入口直接切页，「更多」打开手工工具、账号和管理入口 |
 | 面板 | 20px 基础圆角、半透明白色表面、细边框，提供键盘焦点样式 |
-| 手机 | 顶部提供账号导航、AI 和录制按钮，底部切换时间线、项目、设备或周报；点活动展开详情 |
+| 手机 | 顶部提供账号导航、AI 和录制按钮，底部切换时间线、项目、设备或周报；点活动展开详情和编辑器 |
 
 ---
 
@@ -622,7 +631,7 @@ campus-ai/
 │   │   ├── api.js         # API 封装
 │   │   ├── auth.js        # 认证逻辑
 │   │   └── utils.js       # 工具函数
-│   ├── activity.html      # 自动时间线、项目、设备与周报
+│   ├── activity.html      # 混合时间线、项目、设备与周报
 │   ├── records.html       # 手工时间记录页
 │   ├── ai-report.html     # AI 报告页
 │   ├── dashboard.html     # 仪表盘
@@ -678,9 +687,11 @@ campus-ai/
 sh backend/tests/run.sh
 ```
 
-测试使用独立数据库和 Flask 测试客户端，覆盖账号、手工记录、番茄钟、跨端去重、幂等重传、跨午夜热力图、项目规则、徽章进度和 AI 供应商成功及失败路径。供应商响应由测试提供。
+测试使用独立数据库和 Flask 测试客户端，覆盖账号、跨日补记、修正撤销、番茄钟、跨端去重、幂等重传、跨午夜热力图、项目规则、徽章进度和 AI 供应商成功及失败路径。供应商响应由测试提供。
 
-Windows 可分别运行 `py -3.13 -X utf8 -B backend/tests/smoke_test.py` 和 `py -3.13 -X utf8 -B backend/tests/test_daily_reports.py`。托盘采集分段和离线队列用 `pwsh -File collectors/windows/build.ps1 -Test` 验证。内嵌登录、导航、设置和退出用 `-TestClient -TestServer http://127.0.0.1:端口` 对独立测试服务验证。Android 的构建和系统事件测试见[手机端说明](collectors/android/README.md)。
+运行 `node --test frontend/tests/intervals.test.mjs` 验证前端时间空档、重叠和午夜边界。
+
+Windows 可分别运行 `py -3.13 -X utf8 -B backend/tests/smoke_test.py` 和 `py -3.13 -X utf8 -B backend/tests/test_daily_reports.py`。托盘采集分段和离线队列用 `pwsh -File collectors/windows/build.ps1 -Test` 验证。内嵌登录、补记、修正、周报、导航和退出用 `-TestClient -TestServer http://127.0.0.1:端口` 对独立测试服务验证。Android 的构建和系统事件测试见[手机端说明](collectors/android/README.md)。
 
 ---
 

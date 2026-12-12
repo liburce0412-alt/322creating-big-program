@@ -1,6 +1,7 @@
 package cn.campus.activity;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Insets;
@@ -11,6 +12,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.WindowInsets;
+import android.webkit.JsResult;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebMessage;
@@ -42,7 +44,8 @@ public final class ClientActivity extends Activity {
     private int generation;
     private int backDocument = -1;
     private String observedOwner;
-    private boolean resumed, changingAccount, clearHistory;
+    private boolean resumed, changingAccount, clearHistory, keyboardVisible;
+    private AlertDialog confirmation;
     private Object platformBackCallback;
     private final Runnable refreshView = () -> {
         if (resumed && !changingAccount && port != null && trustedPage()) {
@@ -69,6 +72,7 @@ public final class ClientActivity extends Activity {
         frame.setBackgroundColor(0xfff9f6f1);
         frame.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
+                keyboardVisible = insets.isVisible(WindowInsets.Type.ime());
                 Insets system = insets.getInsets(WindowInsets.Type.systemBars()
                         | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 view.setPadding(system.left, system.top, system.right, system.bottom);
@@ -114,6 +118,7 @@ public final class ClientActivity extends Activity {
 
             @Override public void onPageStarted(WebView view, String address, android.graphics.Bitmap icon) {
                 generation++;
+                if (confirmation != null) confirmation.cancel();
                 closePort();
             }
 
@@ -138,6 +143,30 @@ public final class ClientActivity extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
+
+            @Override public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
+                if (view != web || !resumed || !trustedPage() || isFinishing()
+                        || !(ClientAssets.ORIGIN.equals(url) || (ClientAssets.ORIGIN + "/").equals(url)
+                        || ClientAssets.productPage(Uri.parse(url)))) {
+                    result.cancel();
+                    return true;
+                }
+                int document = generation;
+                boolean deleting = message.contains("删除");
+                AlertDialog dialog = new AlertDialog.Builder(ClientActivity.this)
+                        .setTitle(deleting ? "确认删除" : "请确认")
+                        .setMessage(message)
+                        .setNegativeButton("取消", (d, which) -> result.cancel())
+                        .setPositiveButton(deleting ? "删除" : "确定", (d, which) -> {
+                            if (document == generation && resumed && !isFinishing()) result.confirm();
+                            else result.cancel();
+                        })
+                        .setOnCancelListener(d -> result.cancel()).create();
+                dialog.setOnDismissListener(d -> { if (confirmation == dialog) confirmation = null; });
+                confirmation = dialog;
+                dialog.show();
+                return true;
+            }
         });
     }
 
@@ -206,6 +235,10 @@ public final class ClientActivity extends Activity {
     }
 
     private void back() {
+        if (Build.VERSION.SDK_INT >= 30 && keyboardVisible && getWindow().getInsetsController() != null) {
+            getWindow().getInsetsController().hide(WindowInsets.Type.ime());
+            return;
+        }
         if (backDocument == generation) return;
         if (port == null || !trustedPage()) { navigateBack(); return; }
         WebView page = web;
@@ -228,6 +261,7 @@ public final class ClientActivity extends Activity {
     @Override protected void onDestroy() {
         store.prefs.unregisterOnSharedPreferenceChangeListener(changed);
         requests.shutdownNow();
+        if (confirmation != null) confirmation.cancel();
         if (Build.VERSION.SDK_INT >= 33 && platformBackCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) platformBackCallback);
         }

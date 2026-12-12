@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Button, Input, SegmentedControl, Sheet } from 'glisse';
+import { ManualEditor, CorrectionEditor } from './entry-editor.jsx';
+import { dayAt, gapsFor, midnight, overlapOf } from './intervals.mjs';
+import Records from './records.jsx';
 import WeeklyReport from './weekly-report.jsx';
 
 const periods = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -8,10 +11,12 @@ const dateLabel = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', 
 const weekdayLabel = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', weekday: 'short' });
 const tabs = [{ value: 'timeline', label: '时间线' }, { value: 'projects', label: '项目' }, { value: 'devices', label: '设备' }, { value: 'week', label: '周报' }];
 const formatDuration = activityCalendar.duration;
-const deviceName = platform => platform === 'android' ? 'Android 手机' : 'Windows 电脑';
+const deviceName = platform => platform === 'manual' ? '手工补记' : platform === 'android' ? 'Android 手机' : 'Windows 电脑';
 const rowKey = record => JSON.stringify([record.device_id, record.id]);
 const mobileSize = window.matchMedia('(max-width: 760px)');
 const glyphs = {
+    manual: 'M4 16l12-12a2.83 2.83 0 0 1 4 4L8 20l-5 1 1-5Zm10-10 4 4M13 21h8',
+    plus: 'M12 4v16M4 12h16',
     android: 'M7 2.5h10a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 20V4A1.5 1.5 0 0 1 7 2.5ZM11 18.5h2',
     windows: 'M4.5 4.5h15v12h-15zM2 19.5h20',
     time: 'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 1 0 0-19ZM12 6.5v6l4 2',
@@ -45,70 +50,92 @@ function precisePeriod(record, day) {
         ? '24:00:00.000'.slice(0, places) : new Date(ms + 28800000).toISOString().slice(11, 11 + places));
 }
 
-function overlapOf(record, timeline) {
-    let cursor = record.start_ms;
-    let overlap = 0;
-    for (const other of timeline) {
-        if (other.device_id === record.device_id) continue;
-        const start = Math.max(cursor, other.start_ms);
-        const end = Math.min(record.end_ms, other.end_ms);
-        if (start < end) {
-            overlap += end - start;
-            cursor = end;
-        }
-        if (cursor >= record.end_ms) break;
-    }
-    return overlap;
-}
+const sourceName = platform => ({ windows: '电脑', android: '手机', manual: '补记' })[platform];
 
 function Totals({ data }) {
+    const hasManual = data.manual_ms > 0;
+    const stats = hasManual
+        ? [['time', '自动', data.auto_ms], ['manual', '补记', data.manual_ms], ['overlap', '两者重叠', data.manual_overlap_ms]]
+        : [...data.by_device.map(item => [item.platform, sourceName(item.platform), item.total_ms]),
+            ...(data.by_device.length > 1 ? [['overlap', '设备重叠', data.overlap_ms]] : [])];
     return <div className="totals">
-        <div className="main-total"><span><Icon name="time" />去重用时</span><strong>{formatDuration(data.total_ms)}</strong></div>
-        {data.by_device.map(device => <div className="device-total" key={device.device_id}>
-            <span><Icon name={device.platform} />{device.platform === 'android' ? '手机' : '电脑'}</span>
-            <strong>{formatDuration(device.total_ms)}</strong>
-            {data.by_device.filter(item => item.platform === device.platform).length > 1 && <small>{device.device_id}</small>}
+        <div className="main-total"><span>去重用时</span><strong>{formatDuration(data.total_ms).split(/(\d+)/).map((text, index) =>
+            index % 2 ? <b key={index}>{text}</b> : text)}</strong></div>
+        {stats.map(([icon, label, ms], i) => <div className="device-total" key={i}>
+            <span><Icon name={icon} />{label}</span><strong>{formatDuration(ms)}</strong>
         </div>)}
-        <div className="device-total"><span><Icon name="overlap" />重叠</span><strong>{formatDuration(data.overlap_ms)}</strong></div>
     </div>;
 }
 
-function TimeTracks({ data }) {
-    const start = data.timeline[0].start_ms;
-    const end = data.timeline.reduce((last, item) => Math.max(last, item.end_ms), start);
-    return <figure className="tracks" aria-label="设备活动时间分布">
-        {data.by_device.map(device => <div className="lane" key={device.device_id}>
-            <span title={device.device_id}><Icon name={device.platform} />{device.platform === 'android' ? '手机' : '电脑'}</span>
-            <div className="track">{data.timeline.filter(item => item.device_id === device.device_id).map(item =>
-                <i key={item.id} className={device.platform} style={{ left: (item.start_ms - start) / (end - start) * 100 + '%', width: (item.end_ms - item.start_ms) / (end - start) * 100 + '%' }} />)}</div>
-        </div>)}
-        <figcaption><span>{timeAt(start, data.date)}</span><span>{timeAt(end, data.date)}</span></figcaption>
+function TimeTracks({ data, gaps, onAdd }) {
+    const [fullDay, setFullDay] = useState(false);
+    const origin = midnight(data.date);
+    const hour = 3_600_000;
+    const first = Math.floor(data.timeline[0].start_ms / hour) * hour;
+    const last = Math.ceil(data.timeline.reduce((end, item) => Math.max(end, item.end_ms), first) / hour) * hour;
+    const start = fullDay ? origin : first;
+    const end = fullDay ? origin + 24 * hour : last;
+    const position = (a, b) => ({
+        left: (Math.max(a, start) - start) / (end - start) * 100 + '%',
+        width: (Math.min(b, end) - Math.max(a, start)) / (end - start) * 100 + '%',
+    });
+    const sources = ['windows', 'android', 'manual'].filter(platform => data.timeline.some(row => row.platform === platform));
+    return <figure className="tracks" aria-label="全天时间分布">
+        <div className="track-board">
+            {sources.map(platform => <div className="lane" key={platform}>
+                <span><Icon name={platform} />{sourceName(platform)}</span>
+                <div className="track">{data.timeline.filter(item => item.platform === platform).map(item =>
+                    <i key={rowKey(item)} className={platform} style={position(item.start_ms, item.end_ms)} />)}</div>
+            </div>)}
+            <div className="track-gaps">{gaps.filter(gap => gap.end > start && gap.start < end).map(item => {
+                const gap = { start: Math.max(item.start, start), end: Math.min(item.end, end) };
+                const title = '补记 ' + timeAt(gap.start, data.date) + ' – ' + timeAt(gap.end, data.date);
+                return <button type="button" key={gap.start} title={title} aria-label={title}
+                    onClick={event => onAdd(gap, event.currentTarget)} style={position(gap.start, gap.end)} />;
+            })}</div>
+        </div>
+        <figcaption>
+            {last - first < 24 * hour && <button type="button" className="track-switch" aria-pressed={fullDay}
+                onClick={() => setFullDay(!fullDay)}>{fullDay ? '聚焦' : '全天'} ↔</button>}
+            {[0, 1, 2, 3, 4].map(n => <span key={n}>{timeAt(start + (end - start) * n / 4, data.date)}</span>)}
+        </figcaption>
     </figure>;
 }
 
-function ActivityList({ data, records, app, onApp, selectedId, onSelect }) {
+function ActivityList({ data, records, gaps, app, onApp, selectedId, onSelect, onAdd }) {
     const [limit, setLimit] = useState(60);
+    const gapsAfter = new Map(gaps.map(gap => [gap.before, gap]));
     return <section className="journal"><header><h2>活动记录</h2>
         <div className="journal-filter"><small>{records.length} 段</small>
-            {!!data.by_app?.length && <select aria-label="按应用筛选" value={app} onChange={event => onApp(event.target.value)}>
-                <option value="">全部应用</option>
+            <select aria-label="按应用筛选" value={app} onChange={event => onApp(event.target.value)}>
+                <option value="">全部记录</option>
+                {!!data.manual_ms && <option value=":manual:">仅补记</option>}
                 {data.by_app.map(item => <option value={item.app} key={item.app}>{item.app} · {formatDuration(item.total_ms)}</option>)}
-            </select>}
+            </select>
         </div></header>
         {records.slice(0, limit).map(record => {
             const label = activityCalendar.activityLabel(record);
             const duration = record.end_ms - record.start_ms;
             const times = precisePeriod(record, data.date);
-            return <button type="button" key={rowKey(record)}
-            className={'journal-row ' + record.platform} aria-pressed={rowKey(record) === selectedId}
-            onClick={event => onSelect(rowKey(record), event.currentTarget)}>
-            <span className={'app-tile ' + record.platform} aria-hidden="true">{tileText(record.app)}</span>
-            <span className="period" title={times.join(' – ')}>{duration < 60000
-                ? <>{times[0].slice(0, 8)}<small>{activityCalendar.detailDuration(duration)}</small></>
-                : times.join(' – ')}</span>
-            <span className="record-title"><strong>{label.title}</strong><small>{label.subtitle || deviceName(record.platform)}</small></span>
-            <span className="row-platform" title={deviceName(record.platform)}><Icon name={record.platform} /><span className="sr-only">{deviceName(record.platform)}</span></span>
-        </button>; })}
+            const gap = !app && gapsAfter.get(record);
+            const subtitle = [record.platform === 'manual' && '补记', record.corrected && '已修正',
+                label.subtitle, record.project].filter(Boolean).join(' · ');
+            return <React.Fragment key={rowKey(record)}>
+                <button type="button" className={'journal-row ' + record.platform} aria-pressed={rowKey(record) === selectedId}
+                    onClick={event => onSelect(rowKey(record), event.currentTarget)}>
+                    <span className={'app-tile ' + record.platform} aria-hidden="true">{tileText(record.app)}</span>
+                    <span className="period" title={times.join(' – ')}>{duration < 60000 ? times[0].slice(0, 8)
+                        : <>{times[0]}<span> – {times[1]}</span></>}</span>
+                    <span className="record-title"><strong>{label.title}</strong><small>{subtitle || deviceName(record.platform)}</small></span>
+                    <span className="row-platform" title={deviceName(record.platform)}>{formatDuration(duration)}<Icon name={record.platform} />
+                        <span className="sr-only">{deviceName(record.platform)}</span></span>
+                </button>
+                {gap && record !== data.timeline[0] && <button className="inline-gap" type="button" onClick={event => onAdd(gap, event.currentTarget)}>
+                    <span>＋ 补记</span> {timeAt(gap.start, data.date)} – {timeAt(gap.end, data.date)}
+                </button>}
+            </React.Fragment>;
+        })}
+        {!records.length && <button type="button" className="inline-gap" onClick={() => onApp('')}>清除筛选，查看全部记录</button>}
         {records.length > limit && <Button className="more-activities" onClick={() => setLimit(n => n + 60)}>查看更早的记录</Button>}
     </section>;
 }
@@ -173,26 +200,51 @@ function RuleForm({ record, refresh }) {
     </div>;
 }
 
-function Details({ record, data, refresh }) {
+function Details({ record, data, refresh, onEdit }) {
+    const [error, setError] = useState('');
+    const [pending, setPending] = useState(false);
+    const manual = record.platform === 'manual';
     const label = activityCalendar.activityLabel(record);
     const entries = [
         ['project', '项目 / 课程', record.project || '未归属'], ['time', '时间', precisePeriod(record, data.date).join(' – ')],
-        ['duration', '活动时长', activityCalendar.detailDuration(record.end_ms - record.start_ms)], ['overlap', '跨设备重叠', activityCalendar.detailDuration(overlapOf(record, data.timeline))],
-        [record.platform, '设备', deviceName(record.platform)]
+        ['duration', '当日时长', activityCalendar.detailDuration(record.end_ms - record.start_ms)],
+        ['overlap', '与其他段重叠', activityCalendar.detailDuration(overlapOf(record, data.timeline))],
+        [record.platform, '来源', deviceName(record.platform) + (record.corrected ? ' · 已修正' : '')]
     ];
+    async function reset() {
+        setPending(true);
+        try {
+            await api.post('/activity/corrections', { device_id: record.device_id, event_ids: record.event_ids, reset: true });
+            refresh('已撤销修正');
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setPending(false);
+        }
+    }
     return <div className="details-body">
         <div className="detail-app"><span className={'app-tile detail-tile ' + record.platform} aria-hidden="true">{tileText(record.app)}</span>
             <div><h3>{label.title}</h3><p>{label.subtitle || deviceName(record.platform)}</p></div></div>
         <dl>{entries.map(([icon, name, value]) => <div key={name}><dt><Icon name={icon} />{name}</dt><dd>{value}</dd></div>)}</dl>
-        {label.identifier && <details className="system-identifier"><summary>系统页面标识</summary><code>{label.identifier}</code></details>}
-        <p className="device-id">{record.device_id}</p>
-        <RuleForm key={rowKey(record)} record={record} refresh={refresh} />
+        {manual && (record.record_start_ms !== record.start_ms || record.record_end_ms !== record.end_ms)
+            && <p className="overnight">跨日补记 · 全程 {formatDuration(record.record_end_ms - record.record_start_ms)}。编辑时可调整完整时段。</p>}
+        <div className="actions">
+            <button className="entry-primary" type="button" onClick={onEdit} disabled={pending}><Icon name="manual" />{manual ? '编辑补记' : '修正记录'}</button>
+            {record.corrected && <button type="button" disabled={pending} onClick={reset}>撤销修正</button>}
+        </div>
+        {!manual && <>
+            {!record.corrected && <RuleForm record={record} refresh={refresh} />}
+            <details className="system-identifier"><summary>设备与页面标识</summary><code>{record.device_id}</code>
+                {label.identifier && <code>{label.identifier}</code>}</details>
+        </>}
+        {error && <p className="error" role="alert">{error}</p>}
     </div>;
 }
 
 function App() {
     const [day, setDay] = useState(readDay);
     const [tab, setTab] = useState('timeline');
+    const [editor, setEditor] = useState(null);
     const [revision, setRevision] = useState(0);
     const [result, setResult] = useState(null);
     const [selectedId, setSelectedId] = useState(undefined);
@@ -201,7 +253,10 @@ function App() {
         setApp(name);
         setSelectedId(undefined);
         setTab('timeline');
+        window.scrollTo(0, 0);
     }
+    const editing = useRef(false);
+    useEffect(() => { editing.current = !!editor; }, [editor]);
     const [mobile, setMobile] = useState(mobileSize.matches);
     const [notice, setNotice] = useState('');
     const lastTrigger = useRef(null);
@@ -218,6 +273,7 @@ function App() {
             history.pushState(null, '', url);
         }
         setDay(next);
+        setEditor(null);
         setApp('');
         setSelectedId(undefined);
         setNotice('');
@@ -238,11 +294,11 @@ function App() {
             pending = true;
             try {
                 const data = await api.get('/activity/' + scope, { date: day });
-                if (current) setResult({ day, scope, revision, data });
+                if (current) setResult({ day, scope, data });
             } catch (error) {
                 if (current) setResult(previous => background && previous?.day === day && previous.scope === scope && previous.data
                     ? { ...previous, updateError: error.message }
-                    : { day, scope, revision, error: error.message });
+                    : { day, scope, error: error.message });
             } finally {
                 pending = false;
             }
@@ -250,7 +306,7 @@ function App() {
         read();
         const live = scope === 'week' ? day >= currentMonday : day === today;
         function updateVisible() {
-            if (document.hidden) return;
+            if (document.hidden || editing.current) return;
             const nextDay = activityCalendar.today();
             if (nextDay !== day && !new URL(location.href).searchParams.has('date')) {
                 selectDay(nextDay, false);
@@ -268,34 +324,78 @@ function App() {
             window.removeEventListener('campus-recording-changed', updateVisible);
         };
     }, [day, scope, revision, valid, today, currentMonday]);
-    const activeResult = result?.day === day && result?.scope === scope && result?.revision === revision ? result : null;
+    const activeResult = result?.day === day && result?.scope === scope ? result : null;
     const data = valid ? activeResult?.data : null;
-    const records = React.useMemo(() => (data?.timeline || []).filter(record => !app || record.app === app).reverse(), [data, app]);
+    const records = React.useMemo(() => (data?.timeline || []).filter(record => {
+        if (!app) return true;
+        return app === ':manual:' ? record.platform === 'manual' : record.platform !== 'manual' && record.app === app;
+    }).reverse(), [data, app]);
     const selected = tab === 'timeline' && (records.find(record => rowKey(record) === selectedId)
         || (!mobile && selectedId === undefined ? records[0] : null));
+    const gaps = React.useMemo(() => data?.timeline ? gapsFor(day, data.timeline) : [], [data, day]);
     function close() {
+        if (editor) {
+            setEditor(null);
+            if (editor.record) return;
+        }
         setSelectedId(null);
         lastTrigger.current?.focus({ preventScroll: true });
     }
+    const open = !!(editor || selected);
     useEffect(() => {
-        if (!mobile || !selected) return;
-        const onBack = event => { event.preventDefault(); close(); };
+        if (!open) return;
+        const onBack = event => {
+            if (event.defaultPrevented) return;
+            event.preventDefault();
+            close();
+        };
+        const key = event => { if (!mobile && event.key === 'Escape') onBack(event); };
         window.addEventListener('campus-back', onBack);
-        return () => window.removeEventListener('campus-back', onBack);
-    }, [selected?.id, mobile]);
-    useEffect(() => {
-        if (!selected || mobile) return;
-        if (selectedId != null) panel.current?.focus({ preventScroll: true });
-        const key = event => { if (event.key === 'Escape') close(); };
         window.addEventListener('keydown', key);
-        return () => window.removeEventListener('keydown', key);
-    }, [selected?.id, selectedId, mobile]);
+        if (!mobile && (editor || selectedId != null)) {
+            panel.current?.parentElement.scrollTo(0, 0);
+            panel.current?.focus({ preventScroll: true });
+        }
+        return () => {
+            window.removeEventListener('campus-back', onBack);
+            window.removeEventListener('keydown', key);
+        };
+    }, [open, editor, selectedId, mobile]);
+    useEffect(() => {
+        if (!notice) return;
+        const timeout = window.setTimeout(() => setNotice(''), 3600);
+        return () => window.clearTimeout(timeout);
+    }, [notice]);
     const refresh = message => { setNotice(message); setRevision(value => value + 1); };
+    function add(gap, trigger) {
+        lastTrigger.current = trigger;
+        setNotice('');
+        setSelectedId(null);
+        setEditor({ gap });
+    }
+    function saved(message, record) {
+        setEditor(null);
+        if (record) {
+            const onDay = record.start_ms < midnight(day) + 86_400_000 && record.end_ms > midnight(day);
+            if (!onDay) selectDay(dayAt(record.start_ms));
+            setApp('');
+            setSelectedId(mobile ? null : rowKey({ device_id: 'manual', id: record.id }));
+        } else if (editor.record?.platform === 'manual' || mobile) setSelectedId(null);
+        refresh(message);
+    }
     const shownDay = valid ? new Date(day + 'T12:00:00+08:00') : null;
     const caption = shownDay ? dateLabel.format(shownDay) + ' · ' + weekdayLabel.format(shownDay) : '日期无效';
     const compactPicker = mobile && valid && tab !== 'week';
-    return <main className={'pearl-shell' + (tab === 'timeline' && data?.timeline?.length ? ' split-day' : '') + (tab === 'week' ? ' showing-week' : '')}>
-        <section className="date-head">{tab !== 'week' && <div><h1>{tab === 'timeline' ? (day === today ? '今日时间线' : '活动时间线') : tab === 'projects' ? '项目与课程' : '设备用时'}</h1>
+    const timeline = tab === 'timeline';
+    const canAdd = timeline && valid && data;
+    const automatic = editor?.record && editor.record.platform !== 'manual';
+    const panelTitle = !editor ? '活动详情' : automatic ? '修正记录' : editor.record ? '编辑补记' : '补记活动';
+    const content = editor ? (automatic
+        ? <CorrectionEditor record={editor.record} onSave={saved} onCancel={close} />
+        : <ManualEditor key={editor.gap?.start || editor.record?.id || 'new'} {...editor} data={data} onSave={saved} onCancel={close} />)
+        : selected && <Details key={rowKey(selected)} record={selected} data={data} refresh={refresh} onEdit={() => setEditor({ record: selected })} />;
+    return <main className={'pearl-shell' + (canAdd ? ' split-day' : '') + (tab === 'week' ? ' showing-week' : '')}>
+        <section className="date-head">{tab !== 'week' && <div><h1>{timeline ? (day === today ? '今日时间线' : '活动时间线') : tab === 'projects' ? '项目与课程' : '设备用时'}</h1>
             {compactPicker ? <label className="compact-date">{caption}<span aria-hidden="true">⌄</span>
                 <input aria-label="选择日期" type="date" value={day} min="1970-01-01" max={today}
                     onChange={event => { if (activityCalendar.isDay(event.target.value)) selectDay(event.target.value); }} /></label>
@@ -304,34 +404,56 @@ function App() {
                 <Input aria-label="选择日期" type="date" min="1970-01-01" max={today} value={valid ? day : ''} onValueChange={value => { if (activityCalendar.isDay(value)) selectDay(value); }} />
                 <Button icon={<span>›</span>} aria-label={step === 7 ? '下一周' : '后一天'} disabled={!valid || day >= (step === 7 ? currentMonday : today)} onClick={() => { const next = activityCalendar.shift(day, step); selectDay(next > today ? today : next); }} />
                 {day !== today && <Button className="jump-today" onClick={() => selectDay(today)}>今天</Button>}</div>}
-            {compactPicker && day !== today && <Button className="jump-today" onClick={() => selectDay(today)}>今天</Button>}</section>
-        <nav className="view-switch" aria-label="活动视图"><SegmentedControl items={tabs} value={tab} onValueChange={value => { setTab(value); setSelectedId(undefined); }} size="lg" aria-label="活动视图" /></nav>
+            {compactPicker && <div className="compact-controls">
+                {day !== today && <button type="button" onClick={() => selectDay(today)}>今天</button>}
+                {canAdd && <AddButton onAdd={add} />}
+            </div>}</section>
+        <div className="view-actions">
+            <nav className="view-switch" aria-label="活动视图"><SegmentedControl items={tabs} value={tab} onValueChange={value => {
+                setTab(value); setEditor(null); setSelectedId(undefined); setNotice(''); window.scrollTo(0, 0);
+            }} size="lg" aria-label="活动视图" /></nav>
+            {!mobile && canAdd && <AddButton onAdd={add} />}
+        </div>
         {notice && <p role="status" className="notice">{notice}</p>}
         {activeResult?.updateError && <p role="status" className="error">自动更新失败，当前显示上次读到的记录。{activeResult.updateError}</p>}
         {!valid ? <p role="alert" className="page-state">请选择今天或更早的有效日期。</p>
             : !data ? <div className="page-state" role="status">{activeResult?.error ? <><p>活动读取失败。{activeResult.error}</p><Button onClick={() => refresh('')}>重试</Button></> : '正在读取活动…'}</div>
             : <>{tab !== 'week' && <Totals data={data} />}
-                {tab === 'week' ? <><WeeklyReport key={data.start_date} data={data} today={today} onDay={next => { setTab('timeline'); selectDay(next); }} />
+                {tab === 'week' ? <><WeeklyReport key={data.start_date} data={data} today={today} onDay={next => { setTab('timeline'); selectDay(next); window.scrollTo(0, 0); }} />
                     <AppUsage key={data.start_date + '-apps'} rows={data.by_app} /></>
-                    : tab !== 'timeline' ? <div className="standalone"><Breakdown data={data} devices={tab === 'devices'} />
+                    : !timeline ? <div className="standalone"><Breakdown data={data} devices={tab === 'devices'} />
                         {tab === 'devices' && <AppUsage key={day} rows={data.by_app} onApp={selectApp} />}</div>
-                    : data.timeline.length ? <><div className="journal-column">{mobile
-                        ? <details className="mobile-tracks"><summary>设备活动分布</summary><TimeTracks data={data} /></details>
-                        : <TimeTracks data={data} />}
-                        <ActivityList key={day + app} data={data} records={records} app={app} onApp={selectApp}
-                            selectedId={selected ? rowKey(selected) : null} onSelect={(id, trigger) => { lastTrigger.current = trigger; setSelectedId(id); }} /></div>
-                        {!mobile && <aside className="side-panel pearl-lens">{selected ? <section ref={panel} tabIndex={-1} aria-label="活动详情">
-                            <header><h2>活动详情</h2><Button icon={<span>×</span>} onClick={close} aria-label="关闭详情" /></header>
-                            <Details key={rowKey(selected)} record={selected} data={data} refresh={refresh} /></section> : <Breakdown data={data} />}</aside>}
-                    </> : <div className="page-state"><h2>这一天还没有自动活动</h2><p>{day !== today ? '可以切换日期查看其他记录。'
-                        : campusClient.session()?.recording ? '正在记录。切换应用或窗口后，已完成的活动会自动同步到这里。' : '点上方「开始记录」，本机活动同步后会出现在这里。'}</p>
-                        <Button onClick={() => refresh('')}>刷新记录</Button></div>}
+                    : <>{data.timeline.length ? <div className="journal-column">
+                        <TimeTracks key={day} data={data} gaps={gaps} onAdd={add} />
+                        <ActivityList key={day + app} data={data} gaps={gaps} records={records} app={app} onApp={selectApp} onAdd={add}
+                            selectedId={selected ? rowKey(selected) : null} onSelect={(id, trigger) => {
+                                lastTrigger.current = trigger; setEditor(null); setSelectedId(id);
+                            }} /></div>
+                        : <div className="page-state"><h2>这一天还没有记录</h2>
+                            <p>{day !== today ? '可以补上当天的课程、运动或休息。'
+                                : campusClient.session()?.recording ? '正在记录。切换应用后，已完成的活动会自动同步到这里。' : '点击「开始记录」采集设备活动，也可以手动补记。'}</p>
+                            <div className="actions">
+                                <button className="entry-primary" type="button" onClick={event => add(null, event.currentTarget)}>记下第一段活动</button>
+                                <Button onClick={() => refresh('')}>刷新记录</Button>
+                            </div></div>}
+                        {!mobile && <aside className="side-panel pearl-lens">{open ? <section ref={panel} tabIndex={-1} aria-label={panelTitle}>
+                            <header><h2>{panelTitle}</h2><Button icon={<span>×</span>} onClick={close} aria-label={editor ? '取消编辑' : '关闭详情'} /></header>
+                            {content}</section> : data.timeline.length ? <Breakdown data={data} />
+                                : <section className="empty-tips"><Icon name="manual" /><h2>把离开屏幕的时间也记下来</h2><p>填好起止时间，跨天会自动拆分。和设备记录重合的时间只算一次。</p>
+                                    <a href="records.html">查看手工记录 ›</a></section>}</aside>}
+                        {mobile && open && <Sheet open onOpenChange={value => { if (!value) close(); }} title={panelTitle} closeButton handle>
+                            {content}</Sheet>}
+                    </>}
             </>}
-        {mobile && selected && <Sheet open onOpenChange={open => { if (!open) close(); }} title="活动详情" closeButton handle>
-            <Details key={rowKey(selected)} record={selected} data={data} refresh={refresh} /></Sheet>}
     </main>;
 }
 
+function AddButton({ onAdd }) {
+    return <button type="button" className="entry-primary add-manual" aria-label="补记活动"
+        onClick={event => onAdd(null, event.currentTarget)}><Icon name="plus" />补记</button>;
+}
+
 if (auth.requireLogin()) {
-    createRoot(document.getElementById('activity-app')).render(<App />);
+    const archive = document.getElementById('records-app');
+    createRoot(archive || document.getElementById('activity-app')).render(archive ? <Records /> : <App />);
 }

@@ -3,7 +3,7 @@ search_routes.py —— 关键词搜索 API
 👤 李恩琪+余欣泽 负责填充
 
 接口：
-  GET /api/search  — 按描述或类别搜索当前用户的时间记录
+  GET /api/search  — 按描述、项目或类别搜索当前用户的时间记录
 """
 from flask import Blueprint, request, jsonify, g
 from auth import login_required
@@ -32,13 +32,14 @@ def search_records():
     db = get_db()
     try:
         matched = db.execute(
-            """SELECT id, category, description, duration_min, created_at
+            """SELECT id, category, description, project, start_ms, end_ms, duration_min, created_at
                FROM time_records
                WHERE user_id = ?
                  AND (instr(lower(description), lower(?)) > 0
-                      OR instr(lower(category), lower(?)) > 0)
+                      OR instr(lower(category), lower(?)) > 0
+                      OR instr(lower(project), lower(?)) > 0)
                ORDER BY created_at DESC, id DESC""",
-            (g.user_id, keyword, keyword)
+            (g.user_id, keyword, keyword, keyword)
         ).fetchall()
     finally:
         db.close()

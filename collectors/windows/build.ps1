@@ -84,7 +84,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $frontend = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../frontend')).ProviderPath
 $pages = 'client.html','login.html','register.html','activity.html','ai-report.html','achievements.html',
-    'dashboard.html','records.html','stats.html','pomodoro.html','admin.html','records.js','stats.js'
+    'dashboard.html','records.html','stats.html','pomodoro.html','admin.html','stats.js'
 $ui = Join-Path $out 'ui'
 $nextUi = Join-Path $out ('ui-stage-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($nextUi) | Out-Null
@@ -118,8 +118,9 @@ Write-Output $program
 function Run-Test([string]$Name) {
     $testBinary = Join-Path $out ("campus-test-" + [guid]::NewGuid() + ".exe")
     try {
-        $testSource = Join-Path $PSScriptRoot "tests/$Name.cs"
-        & $compiler @options /target:exe "/main:CampusActivity.$Name" "/out:$testBinary" $sources.FullName $testSource
+        $testSources = @(Join-Path $PSScriptRoot "tests/$Name.cs")
+        if ($Name -eq 'ClientTests') { $testSources += Join-Path $PSScriptRoot 'tests/HybridRecordTests.cs' }
+        & $compiler @options /target:exe "/main:CampusActivity.$Name" "/out:$testBinary" $sources.FullName $testSources
         if ($LASTEXITCODE -ne 0) { throw '测试构建失败' }
         $arguments = @()
         if ($TestServer) { $arguments += $TestServer }

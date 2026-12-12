@@ -108,42 +108,28 @@ const utils = {
         const canvas = document.getElementById(canvasId);
         if (!canvas) return;
         const ctx = canvas.getContext('2d');
-        const w = canvas.width;
-        const h = canvas.height;
-        const cx = w / 2, cy = h / 2, r = Math.min(cx, cy) - 20;
-
-        ctx.clearRect(0, 0, w, h);
-
-        const total = data.reduce((sum, d) => sum + d.value, 0);
-        if (total === 0) {
-            ctx.fillStyle = '#999';
-            ctx.font = '16px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('暂无数据', cx, cy);
-            return;
-        }
-
+        const cx = canvas.width / 2, cy = canvas.height / 2;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const total = data.reduce((sum, item) => sum + item.value, 0);
+        if (!total) return;
         let angle = -Math.PI / 2;
-        data.forEach(item => {
-            const slice = (item.value / total) * Math.PI * 2;
+        ctx.lineWidth = 48;
+        for (const item of data) {
+            const slice = item.value / total * Math.PI * 2;
+            const gap = data.length === 1 ? 0 : Math.min(slice / 6, .012);
             ctx.beginPath();
-            ctx.moveTo(cx, cy);
-            ctx.arc(cx, cy, r, angle, angle + slice);
-            ctx.closePath();
-            ctx.fillStyle = item.color || this.categoryColor(item.label);
-            ctx.fill();
-
-            // 标签
-            const mid = angle + slice / 2;
-            const lx = cx + Math.cos(mid) * (r + 30);
-            const ly = cy + Math.sin(mid) * (r + 30);
-            ctx.fillStyle = '#333';
-            ctx.font = '12px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText(`${item.label}(${Math.round(item.value/total*100)}%)`, lx, ly);
-
+            ctx.arc(cx, cy, cx - 30, angle + gap, angle + slice - gap);
+            ctx.strokeStyle = item.color;
+            ctx.stroke();
             angle += slice;
-        });
+        }
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#2b2928';
+        ctx.font = 'bold 62px sans-serif';
+        ctx.fillText(data.length + ' 项', cx, cy, cx * 1.3);
+        ctx.fillStyle = '#665f5c';
+        ctx.font = '32px sans-serif';
+        ctx.fillText('活动类别', cx, cy + 60);
     },
 
     /**
@@ -213,6 +199,7 @@ const utils = {
     categoryColor(name) {
         return ({
             '学习': '#a56452', '读书': '#92764f', '运动': '#b38254', '编程': '#68615f',
+            '上课': '#b55e46', '睡眠': '#a38694', '用餐': '#d9a579',
             '娱乐': '#a46b78', '社交': '#bd8c79', '工作': '#81765d',
         })[name] || '#78726c';
     }

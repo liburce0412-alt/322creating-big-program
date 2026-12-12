@@ -67,8 +67,8 @@ function ActivitySpan({ span, cutoff, showProject }) {
     const places = elapsed < 1000 ? 12 : elapsed < 60_000 ? 8 : 5;
     const titles = [...new Set(span.activities.map(source => activityCalendar.activityLabel(source).title))].join(' · ');
     const apps = [...new Set(span.activities.map(source => source.app))].join(' · ');
-    const platforms = [...new Set(span.activities.map(source => source.platform === 'android' ? 'Android' : 'Windows'))].join(' · ');
-    const subtitle = [titles === apps ? platforms : apps, showProject ? span.project : ''].filter(Boolean).join(' · ');
+    const platforms = [...new Set(span.activities.map(source => source.platform === 'manual' ? '补记' : source.platform === 'android' ? 'Android' : 'Windows'))].join(' · ');
+    const subtitle = [titles === apps ? platforms : platforms.includes('补记') ? apps + ' · 补记' : apps, showProject ? span.project : ''].filter(Boolean).join(' · ');
     const source = span.activities[0];
     const iconLabel = source.app.split('.').pop() || source.app;
     return <li className="project-week-record">
@@ -182,7 +182,7 @@ export default function WeeklyReport({ data, today, onDay }) {
             </div>
             {!hasProjectDays && <p className="project-week-state" role="status">服务暂未提供按项目的每日时长。</p>}
             <div className="project-week-total">
-                <span>本周累计</span>
+                <span>本周累计{!project && data.manual_ms > 0 && ' · 已去重'}</span>
                 <p className="project-week-number"><Duration ms={total} /></p>
             </div>
             {days.length > 0 && <DayChart days={days} maximum={maximum} activeDate={selectedDay?.date}
@@ -190,6 +190,7 @@ export default function WeeklyReport({ data, today, onDay }) {
             <footer className="project-week-insight">
                 <div>
                     <strong>记录小结</strong>
+                    {!project && data.manual_ms > 0 && <p>自动 {durationText(data.auto_ms)}，补记 {durationText(data.manual_ms)}，二者重叠 {durationText(data.manual_overlap_ms)}。</p>}
                     <p>{activeDays.length ? `本周有 ${activeDays.length} 天活动，${activeDays.filter(day => day.total_ms === maximum)
                         .map(day => weekday(day.date)).join('、')}投入最多。` : '本周还没有活动记录。'}</p>
                 </div>

@@ -30,7 +30,7 @@ final class Backend {
     private static final Pattern CLIENT_GET = Pattern.compile("/(?:health|activity/(?:day|week|heatmap)|user/(?:profile|achievements(?:/all)?)|"
                     + "ai/(?:models|report|reports(?:/[0-9]+)?|chat-history|daily-settings)|admin/users|"
                     + "time-records(?:/stats)?|pomodoro/(?:history|stats)|search)");
-    private static final Pattern CLIENT_POST = Pattern.compile("/(?:activity/(?:events|rules)|"
+    private static final Pattern CLIENT_POST = Pattern.compile("/(?:activity/(?:events|rules|corrections)|"
                     + "ai/(?:report|chat|daily-reports/[0-9]{4}-[0-9]{2}-[0-9]{2}/retry)|"
                     + "admin/users/[0-9]+/(?:promote|demote)|time-records|pomodoro/complete)");
     private static final Pattern CLIENT_PUT = Pattern.compile("/(?:ai/daily-settings|time-records/[0-9]+)");
@@ -195,7 +195,8 @@ final class Backend {
         try { path = URI.create(raw); }
         catch (IllegalArgumentException error) { throw new HttpError(400, "请求路径格式无效"); }
         String route = path.getRawPath();
-        if (path.isAbsolute() || path.getRawAuthority() != null || path.getRawFragment() != null
+        if (raw.startsWith("//") || path.isAbsolute() || path.getRawAuthority() != null || path.getRawFragment() != null
+                || (!"GET".equals(method) && path.getRawQuery() != null)
                 || route == null || !allowed.matcher(route).matches()) {
             throw new HttpError(403, "该地址不属于校园达人接口");
         }
