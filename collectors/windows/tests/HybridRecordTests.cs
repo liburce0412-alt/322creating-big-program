@@ -210,5 +210,53 @@ namespace CampusActivity
             await CheckDay(view, day, 0, 0, false);
             Console.WriteLine("PASS gap preset, shared manual editor, time picker, correction/undo and totals 144 -> 155 -> 154 -> 144 minutes");
         }
+
+        private static async Task RevokeProjectRule(WebView2 view, string name, int remaining)
+        {
+            await ClickEntry(view, ".rule-toggle", "归类规则");
+            string row = "[...document.querySelectorAll('.project-rule')].find(el => el.querySelector('h3').textContent.includes(" +
+                LocalStore.Json.Serialize(name) + "))";
+            await Rendered(view, row, "rule for " + name);
+            await view.ExecuteScriptAsync("[..." + row + ".querySelectorAll('button')].find(b => b.textContent === '撤回规则').click()");
+            await ClickEntry(view, ".revoke-rule button", "确认撤回");
+            await Rendered(view, "document.querySelectorAll('.project-rule').length === " + remaining, "removed " + name);
+            await ClickEntry(view, ".rule-toggle", "返回分布");
+        }
+
+        private static async Task VerifyProjectRules(WebView2 view, string day, string captures)
+        {
+            string prior = DateTime.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(-7).ToString("yyyy-MM-dd");
+            view.CoreWebView2.Navigate("https://" + ClientWindow.Host + "/activity.html?date=" + prior);
+            await Page(view, "/activity.html");
+            await Rendered(view, "document.querySelectorAll('.journal-row').length === 2 && " +
+                "document.querySelector('.main-total strong').textContent === '37 分钟' && " +
+                "!/系统桌面|前台应用未识别/.test(document.querySelector('.journal').textContent)", "hidden Android transitions");
+            await ClickEntry(view, ".view-switch button", "项目");
+            const string combined = "document.querySelectorAll('.portion').length === 1 && " +
+                "document.querySelector('.portion').textContent.includes('37 分钟') && ";
+            await Rendered(view, combined + "document.querySelector('.portion strong').textContent === '课程学习'", "usage by purpose");
+            await ClickEntry(view, ".pending-row", "学习通");
+            await Rendered(view, "document.querySelector('.assignment-scope [aria-pressed=true]').textContent === '应用默认'", "application default");
+            await FillEntry(view, new { project = "通识课程" });
+            await ClickEntry(view, ".assignment button", "保存规则");
+            const string assigned = combined + "document.querySelector('.portion strong').textContent === '通识课程'";
+            await Rendered(view, assigned, "apply default to both activities");
+            await ClickEntry(view, ".rule-toggle", "归类规则");
+            await ClickEntry(view, ".project-rule button", "新增标题规则");
+            await ClickEntry(view, ".assignment .project-options button", "算法复杂度");
+            await FillEntry(view, new { project = "算法课" });
+            await ClickEntry(view, ".assignment button", "保存规则");
+            await Rendered(view, "document.querySelectorAll('.project-rule').length === 2", "saved title rule");
+            await ClickEntry(view, ".rule-toggle", "返回分布");
+            await Rendered(view, "document.querySelectorAll('.portion').length === 2 && " +
+                "document.querySelectorAll('.portion')[0].textContent.includes('算法课20 分钟') && " +
+                "document.querySelectorAll('.portion')[1].textContent.includes('通识课程17 分钟')", "title takes priority over default");
+            if (captures != null) await Capture(view, captures, "windows-projects.png");
+            await RevokeProjectRule(view, "算法课", 1);
+            await Rendered(view, assigned, "title withdrawal restores application default");
+            await RevokeProjectRule(view, "通识课程", 0);
+            await Rendered(view, combined + "document.querySelector('.pending-row')?.textContent.includes('学习通')", "return to unassigned");
+            Console.WriteLine("PASS Android system rows hidden, purpose grouping and application/title rules 37 -> 20+17 -> 37 -> unassigned");
+        }
     }
 }

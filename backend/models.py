@@ -30,6 +30,17 @@ def _add_columns(cursor, table, definitions):
             cursor.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
 
 
+def _ensure_view(cursor, name, query):
+    """Upgrade existing views inside the schema transaction without rewriting them at each startup."""
+    sql = f"CREATE VIEW {name} AS {query.strip()}"
+    previous = cursor.execute("SELECT sql FROM sqlite_master WHERE type='view' AND name=?", (name,)).fetchone()
+    if previous:
+        if previous["sql"] == sql:
+            return
+        cursor.execute(f"DROP VIEW {name}")
+    cursor.execute(sql)
+
+
 def _create_schema(cursor):
     cursor.execute("CREATE TABLE IF NOT EXISTS instance_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL)")
     cursor.execute("INSERT OR IGNORE INTO instance_keys VALUES ('jwt', lower(hex(randomblob(32))))")
@@ -170,9 +181,26 @@ def _create_schema(cursor):
                 REFERENCES activity_intervals(user_id, device_id, id) ON DELETE CASCADE
         )
     """)
-    cursor.execute("""
-        CREATE VIEW IF NOT EXISTS activity_ranges AS
-        SELECT user_id, start_ms, end_ms FROM activity_intervals
+    # Exclude only known Android placeholders and home screens at read time. The
+    # original events remain available for replay checks and explicit corrections.
+    _ensure_view(cursor, "visible_activity_intervals", """
+        SELECT i.* FROM activity_intervals i
+        WHERE i.platform <> 'android' OR i.project <> '' OR (
+            i.app NOT IN (
+                'Android 系统屏幕', '系统桌面', '系统启动器', 'System Launcher', 'MIUI Launcher',
+                'com.miui.home', 'com.android.launcher', 'com.android.launcher3',
+                'com.google.android.apps.nexuslauncher', 'com.huawei.android.launcher', 'com.sec.android.app.launcher'
+            ) AND i.title NOT IN (
+                'com.miui.home.launcher.Launcher', 'com.android.launcher.Launcher',
+                'com.android.launcher3.Launcher', 'com.google.android.apps.nexuslauncher.NexusLauncherActivity'
+            )
+        ) OR EXISTS (
+            SELECT 1 FROM activity_corrections c
+            WHERE c.user_id = i.user_id AND c.device_id = i.device_id AND c.id = i.id
+        )
+    """)
+    _ensure_view(cursor, "activity_ranges", """
+        SELECT user_id, start_ms, end_ms FROM visible_activity_intervals
         UNION ALL
         SELECT user_id, start_ms, end_ms FROM time_records WHERE start_ms IS NOT NULL
     """)

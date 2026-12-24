@@ -5,7 +5,7 @@ import time
 
 from flask import Blueprint, request, jsonify, g
 
-from activity import MINUTE_MS, daily_spans, invalidate_reports
+from activity import MINUTE_MS, RESERVED_PROJECTS, daily_spans, invalidate_reports
 from auth import add_exp, login_required
 from config import EXP_PER_RECORD
 from models import get_db
@@ -26,6 +26,8 @@ def _record(data, previous=None):
         values[name] = value.strip()
     if not values["category"]:
         raise ValueError("类别不能为空")
+    if values["project"] in RESERVED_PROJECTS and (previous is None or previous["project"] != values["project"]):
+        raise ValueError("这是系统统计分组，请换一个项目或课程名称")
 
     if "start_ms" in data or "end_ms" in data:
         start, end = data.get("start_ms"), data.get("end_ms")

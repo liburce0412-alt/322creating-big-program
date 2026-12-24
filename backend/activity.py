@@ -10,6 +10,15 @@ DAY_MS = 86_400_000
 MINUTE_MS = 60_000
 OFFSET_MS = 8 * 3_600_000
 TIME_FIELDS = ("total_ms", "auto_ms", "manual_ms", "manual_overlap_ms", "overlap_ms")
+RESERVED_PROJECTS = frozenset(("未归属", "多项目并行"))
+ANDROID_CLIENT_NAMES = ("CampusAI", "珠光记录")
+
+
+def app_names(platform, app):
+    """Keep old Android uploads and rule IDs intact after the 1.2 display name change."""
+    if platform == "android" and app in ANDROID_CLIENT_NAMES:
+        return ANDROID_CLIENT_NAMES
+    return (app,)
 
 
 def today():
@@ -39,7 +48,7 @@ def intervals(db, user_id, start, end, *, completed_only=False):
         SELECT i.id, i.device_id, i.platform, i.app, coalesce(c.title, i.title) AS title,
                coalesce(c.project, i.project) AS project, c.id IS NOT NULL AS corrected,
                max(i.start_ms, :start) AS start_ms, min(i.end_ms, :end) AS end_ms
-        FROM activity_intervals i LEFT JOIN activity_corrections c USING(user_id, device_id, id)
+        FROM visible_activity_intervals i LEFT JOIN activity_corrections c USING(user_id, device_id, id)
         WHERE i.user_id = :uid AND i.end_ms > :start AND i.start_ms < :end
           AND (NOT :completed OR i.end_ms <= :end)
         ORDER BY i.start_ms, i.end_ms, i.device_id, i.id
@@ -64,15 +73,19 @@ def resolve_projects(db, user_id, rows):
         """SELECT id, platform, app, needle, project FROM activity_rules WHERE user_id = ?
            ORDER BY length(needle) DESC, id DESC""", (user_id,),
     ):
-        rules[(rule["platform"], rule["app"])].append(rule)
+        rules[(rule["platform"], app_names(rule["platform"], rule["app"])[0])].append(rule)
     records = []
     for row in rows:
         item = dict(row)
+        item["app"] = app_names(item["platform"], item["app"])[0]
         item["corrected"] = bool(item.get("corrected"))
         title = item["title"].casefold()
         # A deliberate blank project on an individual correction also overrides a matching rule.
+        # An empty needle is the explicit app default, sorted last. Keep a project
+        # detected by the collector unless a title-specific rule overrides it.
         match = None if item["corrected"] else next((
-            rule for rule in rules[(item["platform"], item["app"])] if rule["needle"] in title
+            rule for rule in rules.get((item["platform"], item["app"]), ())
+            if rule["needle"] in title and (rule["needle"] or not item["project"])
         ), None)
         item["rule_id"] = match["id"] if match else None
         item["rule_contains"] = match["needle"] if match else ""
@@ -128,7 +141,7 @@ def _timeline(rows):
             continue
         last = latest.get(row["device_id"])
         if last and last["end_ms"] >= row["start_ms"] and all(
-            last.get(key) == row.get(key) for key in ("platform", "app", "title", "project", "corrected")
+            last.get(key) == row.get(key) for key in ("platform", "app", "title", "project", "corrected", "rule_id")
         ):
             last["end_ms"] = max(last["end_ms"], row["end_ms"])
             last["event_ids"].append(row["id"])

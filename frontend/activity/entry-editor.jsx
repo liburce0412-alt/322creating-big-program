@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { dayAt, defaultRange, midnight, overlapOf, timeFields } from './intervals.mjs';
+import ProjectField from './project-field.jsx';
 
 export const categories = ['上课', '运动', '用餐', '睡眠', '学习', '读书', '编程', '娱乐', '社交', '工作', '其他'];
 const duration = ms => activityCalendar.detailDuration(ms);
@@ -50,7 +51,7 @@ function rangeError(start, end) {
     return '';
 }
 
-export function ManualEditor({ record, gap, data, onSave, onCancel }) {
+export function ManualEditor({ record, gap, data, onSave, onCancel, projectNames }) {
     const [fields, setFields] = useState(() => {
         const start = record?.record_start_ms ?? record?.start_ms ?? gap?.start;
         const end = record?.record_end_ms ?? record?.end_ms ?? gap?.end;
@@ -104,7 +105,8 @@ export function ManualEditor({ record, gap, data, onSave, onCancel }) {
             <label>时长（分钟）<input type="number" name="duration_min" min="1" step="1" required value={fields.duration_min} onChange={change} /></label>
             <p className="quiet">只记时长的条目保留在手工统计中，不占用时间线。</p></>}
         <label>做了什么<input name="description" value={fields.description} onChange={change} maxLength={4096} placeholder="选填，如小组讨论" /></label>
-        <label>项目或课程<input name="project" value={fields.project} onChange={change} maxLength={256} placeholder="选填，如数据结构" /></label>
+        <ProjectField value={fields.project} onChange={project => update({ project })} names={projectNames}
+            app={fields.category} title={fields.description} />
         {error && <p role="alert" className="error">{error}</p>}
         {deleting ? <div className="delete-choice">
             <p>确定删除这条「{record.category}」补记？删除后无法恢复。</p>
@@ -118,7 +120,7 @@ export function ManualEditor({ record, gap, data, onSave, onCancel }) {
     </form>;
 }
 
-export function CorrectionEditor({ record, onSave, onCancel }) {
+export function CorrectionEditor({ record, onSave, onCancel, projectNames }) {
     const [title, setTitle] = useState(record.title || '');
     const [project, setProject] = useState(record.project || '');
     const [pending, setPending] = useState(false);
@@ -139,7 +141,7 @@ export function CorrectionEditor({ record, onSave, onCancel }) {
     return <form className="entry-form" onSubmit={submit}>
         <p className="quiet">{record.app} · {duration(record.end_ms - record.start_ms)}<br />仅修改所选活动的标题和归属，保留采集时间。</p>
         <label>活动标题<input name="title" value={title} placeholder={record.app} maxLength={1024} onChange={event => setTitle(event.target.value)} /></label>
-        <label>项目或课程<input name="project" value={project} placeholder="选填，如数据结构" maxLength={256} onChange={event => setProject(event.target.value)} /></label>
+        <ProjectField value={project} onChange={setProject} names={projectNames} app={record.app} title={title} />
         {error && <p role="alert" className="error">{error}</p>}
         <div className="actions"><button type="submit" className="entry-primary" disabled={pending}>保存修正</button>
             <button type="button" disabled={pending} onClick={onCancel}>取消</button></div>

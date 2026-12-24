@@ -22,6 +22,7 @@ namespace CampusActivity
         private readonly Button login = new Button(), toggle = new Button(), openDay = new Button();
         private readonly Label status = new Label();
         private readonly NotifyIcon tray = new NotifyIcon();
+        private readonly Icon appIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         private readonly ToolStripMenuItem trayToggle = new ToolStripMenuItem();
         private readonly Timer timer = new Timer { Interval = 4000 };
         private static readonly Color Accent = Color.FromArgb(184, 82, 70);
@@ -43,7 +44,7 @@ namespace CampusActivity
             clientHttp = new HttpClient(transport) { Timeout = TimeSpan.FromSeconds(45) };
             account = store.Load();
             if (account != null && !account.HasSession) syncStatus = Expired;
-            Text = "校园达人 · 记录设置";
+            Text = "CampusAI · 记录设置";
             Font = new Font("Microsoft YaHei UI", 10);
             ForeColor = Color.FromArgb(44, 40, 37);
             BackColor = Color.FromArgb(249, 245, 240);
@@ -53,7 +54,7 @@ namespace CampusActivity
             ClientSize = new Size(542, 425);
             MinimumSize = new Size(480, 450);
             StartPosition = FormStartPosition.CenterScreen;
-            Icon = SystemIcons.Application;
+            Icon = appIcon;
             var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24),
                 BackColor = Color.Transparent, ColumnCount = 2, RowCount = 8 };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -96,11 +97,11 @@ namespace CampusActivity
             grid.Controls.Add(help, 0, 7); grid.SetColumnSpan(help, 2);
             Controls.Add(grid);
             var menu = new ContextMenuStrip();
-            menu.Items.Add("打开校园达人", null, (s, e) => RevealClient());
+            menu.Items.Add("打开 CampusAI", null, (s, e) => RevealClient());
             menu.Items.Add("记录设置", null, (s, e) => OpenSettings());
             menu.Items.Add(trayToggle);
             menu.Items.Add("退出", null, (s, e) => { exiting = true; Close(); });
-            tray.ContextMenuStrip = menu; tray.Icon = SystemIcons.Application;
+            tray.ContextMenuStrip = menu; tray.Icon = appIcon;
             tray.DoubleClick += (s, e) => RevealClient();
             trayToggle.Click += (s, e) => Toggle();
             toggle.Click += (s, e) => Toggle();
@@ -160,9 +161,9 @@ namespace CampusActivity
         private void RefreshStatus()
         {
             string state = recording ? "正在记录" : "已暂停";
-            string identity = account == null ? "请登录校园达人账号" : account.Username + " · " + state;
+            string identity = account == null ? "请登录 CampusAI 账号" : account.Username + " · " + state;
             status.Text = identity + (syncStatus.Length == 0 ? "" : "\n" + syncStatus);
-            tray.Text = "校园达人 · " + state;
+            tray.Text = "CampusAI · " + state;
             toggle.Text = trayToggle.Text = recording ? "暂停记录" : "开始记录";
             toggle.Enabled = trayToggle.Enabled = account != null && (recording || account.HasSession) && !signingIn;
             login.Enabled = !signingIn && (!recording || !account.HasSession);
@@ -264,7 +265,7 @@ namespace CampusActivity
         internal async Task<object> Request(string method, string path, object data)
         {
             var owner = account;
-            if (owner == null || !owner.HasSession) throw new ApiError(401, "请登录校园达人账号");
+            if (owner == null || !owner.HasSession) throw new ApiError(401, "请登录 CampusAI 账号");
             if (signingIn) throw new ApiError(409, "正在切换账号，请稍候");
             string url = owner.Server + Service.ApiPath(path);
             using (var response = await Service.Send(clientHttp, Service.ApiMethod(method), url, owner.Token(), data))
@@ -357,6 +358,7 @@ namespace CampusActivity
                 if (tray.ContextMenuStrip != null) tray.ContextMenuStrip.Dispose();
                 tray.Dispose(); http.Dispose();
                 if (client != null) client.Dispose();
+                if (appIcon != null) appIcon.Dispose();
                 clientHttp.Dispose();
                 if (BackgroundImage != null) BackgroundImage.Dispose();
             }

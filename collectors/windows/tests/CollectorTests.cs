@@ -30,6 +30,10 @@ namespace CampusActivity
                 using (var settings = new Tray(store))
                 using (var view = new Bitmap(settings.Width, settings.Height))
                 {
+                    var product = System.Diagnostics.FileVersionInfo.GetVersionInfo(Application.ExecutablePath);
+                    if (product.ProductName != "CampusAI" || product.FileDescription != "CampusAI" ||
+                        settings.Text != "CampusAI · 记录设置" || settings.Icon == null || settings.Icon == SystemIcons.Application)
+                        throw new Exception("Missing CampusAI identity or icon");
                     settings.DrawToBitmap(view, new Rectangle(Point.Empty, settings.Size));
                     var controls = (TableLayoutPanel)settings.Controls[0];
                     var buttons = (FlowLayoutPanel)controls.GetControlFromPosition(0, 5);
@@ -116,7 +120,8 @@ namespace CampusActivity
                 if (path == "/api/activity/events")
                     return new HttpResponseMessage(RejectUpload ? HttpStatusCode.Unauthorized : HttpStatusCode.OK)
                         { Content = new StringContent(Acknowledgement) };
-                if (path == "/api/time-records" || path == "/api/time-records/17" || path == "/api/activity/corrections")
+                if (path == "/api/time-records" || path == "/api/time-records/17" || path == "/api/activity/corrections" ||
+                    path == "/api/activity/rules" || path == "/api/activity/rules/17")
                 {
                     string payload = request.Content == null ? null : await request.Content.ReadAsStringAsync();
                     return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(LocalStore.Json.Serialize(
@@ -137,19 +142,24 @@ namespace CampusActivity
             object body = new { category = "学习", description = "小组讨论", start_ms = start, end_ms = start + 1800000L };
             object correction = new { device_id = "notebook-01", event_ids = new[] { "test-01" },
                 title = "答辩演练", project = "项目答辩" };
+            object rule = new { platform = "android", app = "学习通", scope = "app", project = "数据结构" };
             foreach (var edit in new[] {
+                new { method = "GET", path = "/activity/rules" },
+                new { method = "POST", path = "/activity/rules" },
+                new { method = "DELETE", path = "/activity/rules/17" },
                 new { method = "POST", path = "/activity/corrections" },
                 new { method = "POST", path = "/time-records" },
                 new { method = "PUT", path = "/time-records/17" },
                 new { method = "DELETE", path = "/time-records/17" } })
             {
-                var data = edit.method == "DELETE" ? null : edit.path == "/activity/corrections" ? correction : body;
+                var data = edit.method == "DELETE" || edit.method == "GET" ? null :
+                    edit.path == "/activity/rules" ? rule : edit.path == "/activity/corrections" ? correction : body;
                 var echo = (Dictionary<string, object>)await tray.Request(edit.method, edit.path, data);
                 if ((string)echo["path"] != "/api" + edit.path || (string)echo["method"] != edit.method ||
                     (string)echo["payload"] != (data == null ? null : LocalStore.Json.Serialize(data)))
                     throw new Exception("Changed edit route, method or timestamp in native transport");
             }
-            Console.WriteLine("PASS native activity corrections and manual POST, PUT and DELETE preserving millisecond timestamps");
+            Console.WriteLine("PASS project rule GET/POST/DELETE, activity corrections and manual entries preserving timestamps");
         }
 
         private static async Task ExpectStatus(Task<object> request, int status)

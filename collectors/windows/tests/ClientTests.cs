@@ -104,6 +104,7 @@ namespace CampusActivity
         private static async Task Run(Tray tray, LocalStore store, string server, string captures)
         {
             var window = Application.OpenForms.OfType<ClientWindow>().Single();
+            Check(window.Text == "CampusAI" && window.Icon == tray.Icon, "CampusAI window title and tray icon");
             var view = window.Controls.OfType<WebView2>().Single();
             if (captures != null) window.ClientSize = new System.Drawing.Size(1440, 1100);
             await Wait(async () => {
@@ -183,6 +184,7 @@ namespace CampusActivity
                 {
                     await VerifyViews(view, captures);
                     await VerifyMixedRecords(view, activityDate, captures);
+                    await VerifyProjectRules(view, activityDate, captures);
                 }
                 if (path == "/achievements.html")
                     await Wait(async () => await view.ExecuteScriptAsync(
@@ -247,6 +249,12 @@ namespace CampusActivity
                 events.Add(item(start, start - PreviousCodingMinutes[i], "Visual Studio Code", "每日算法练习", "数据结构课设", false));
                 events.Add(item(start - 240, start - 240 - DailyReadingMinutes, "微信读书", "设计中的设计", "课外阅读", true));
             }
+            // Keep the rule fixture outside this week's totals and the editing scenario.
+            const int priorWeek = 7 * 1440;
+            events.Add(item(priorWeek + 41, priorWeek + 40, "系统桌面", "com.miui.home.launcher.Launcher", "", true));
+            events.Add(item(priorWeek + 40, priorWeek + 20, "学习通", "算法复杂度", "", true));
+            events.Add(item(priorWeek + 20, priorWeek + 17, "Android 系统屏幕", "亮屏 · 前台应用未识别", "", true));
+            events.Add(item(priorWeek + 17, priorWeek, "学习通", "阅读课件", "", true));
             var receipt = (Dictionary<string, object>)await tray.Request("POST", "/activity/events", new { events = events });
             Check(Convert.ToInt32(receipt["accepted"]) == events.Count, "controlled activity ingestion");
             return local.ToString("yyyy-MM-dd");

@@ -46,8 +46,9 @@ CampusAI 校园达人是面向小组的独立活动记录工具。在 Android �
 1. 在客户端注册，另一端用同一账号登录。新安装默认连接 `https://campusai.campus3ai.xyz/pearl`，已经设置过的客户端会沿用原服务地址。需要切换服务时先同步待传记录，再退出重登。
 2. 每台设备分别点「开始记录」。手机按提示授予使用情况访问，按需选择可读取标题的应用。电脑锁屏、休眠和持续闲置时停止累计。
 3. 回到「时间线」，点「＋ 补记」选择日期和时段，也可以点轨道空白处或两段活动之间的「＋ 补记」自动带入时间。跨夜时把结束日期选为次日。补记与修正都需要联网保存。
-4. 点开补记可以编辑或删除。选中自动记录后，点「修正记录」改这段的标题和项目，点「撤销修正」可恢复自动归属。「按标题归属」适用于同一平台和应用中匹配的历史与后续记录。
-5. 在「设备」中点应用可筛选对应片段。「项目」和「周报」可按课程或日期追溯，年度热力图上的日期可以打开当天时间线。
+4. 点开补记可以编辑或删除。选中自动记录后，点「修正记录」改这段的标题和项目，点「撤销修正」可恢复自动归属。同一手机应用连续切换页面时，只有技术名称的片段会折叠，展开后仍可逐段查看和修正。
+5. 打开「项目」按用途或项目查看用时，点一行可展开对应时段。在「待归类」中选择应用，可设「应用默认」、选择「按标题」或「只改一段」。例如把学习通默认归为「课程学习」，把标题包含「操作系统」的记录细分到这门课。只有应用名时，客户端会建议用途，具体课程由你确认。
+6. 在「归类规则」中修改或撤回规则，同一平台、同一应用的历史与后续记录都会按新规则归类。单段修正优先，其次为最长的标题关键词、采集时已有的项目和应用默认值。「设备」可筛选应用，「周报」可回看每天的项目明细，年度热力图可打开当天时间线。
 6. 想用 AI 时，在「AI 洞察」的模型设置里填写个人密钥。当前线上服务没有共享模型密钥，自动日报保持关闭。个人请求会经同步服务发送到所选模型，可能包括应用名、标题和手工补记摘要。
 
 自动采集记录设备活动时段，不能直接衡量专注程度。Android 的后台周期由系统安排，回到客户端会主动补采。两端按事件标识重试。时间线、项目周报与热力图按北京时间零点分日，对设备与手工时段取并集。比如设备已记录 70 分钟，补记 30 分钟，其中 10 分钟重叠，当天共计 90 分钟。
@@ -229,11 +230,11 @@ make clean && make
 
 ### 5. 打开客户端
 
-- **Windows** 运行 `pwsh -File collectors/windows/build.ps1 -Package`，解压 `collectors/windows/build/CampusActivity-Windows-x64.zip` 并运行其中的 `CampusActivity.exe`。客户端使用系统的 Microsoft Edge WebView2 Runtime。首页「开始记录」采集前台应用和窗口标题。关闭窗口可收至托盘，在「更多 → 记录设置」可指定读取文档或选中标签标题的进程。锁屏、休眠间隔和连续闲置 3 分钟后会停止累计。
-- **Android** 安装 `PearlActivity-debug.apk`，在应用内登录同一账号，点「开始记录」并按系统提示允许使用情况访问。要读取可见标题，在「更多 → 记录设置」选择应用并开启无障碍服务。[Android 构建与权限设置](collectors/android/README.md)
+- **Windows** 运行 `pwsh -File collectors/windows/build.ps1 -Package`，解压 `collectors/windows/build/CampusAI-Windows-x64.zip` 并运行其中的 `CampusAI.exe`。升级时先从托盘退出旧版，再在新目录中解压运行。客户端使用系统的 Microsoft Edge WebView2 Runtime。首页「开始记录」采集前台应用和窗口标题。关闭窗口可收至托盘，在「更多 → 记录设置」可指定读取文档或选中标签标题的进程。锁屏、休眠间隔和连续闲置 3 分钟后会停止累计。
+- **Android** 安装 `CampusAI-debug.apk`，在应用内登录同一账号，点「开始记录」并按系统提示允许使用情况访问。要读取可见标题，在「更多 → 记录设置」选择应用并开启无障碍服务。[Android 构建与权限设置](collectors/android/README.md)
 - **查看与分析** 在任一端点开时间线中的片段，可查看标题、设备、时段和重叠用时。把标题中的固定文字关联到项目或课程后，历史和后续匹配记录会一起归类。「周报」可以按项目查看每天的明细，「AI 洞察」可以对话或查看报告。
 
-两个记录器都保存尚未确认的上传内容。服务器以账号、设备、事件 ID 识别重传。设备和补记的时段去重后计入热力图。设备用时和应用排行只统计自动记录。并行出现两个已知项目时显示「多项目并行」，缺少归属证据时显示「未归属」。
+两个记录器都保存尚未确认的上传内容。服务器以账号、设备、事件 ID 识别重传。时间线和统计排除 Android 未识别前台应用的亮屏占位及已识别的系统桌面，保留原始事件、手工补记和已修正的活动。设备和补记的时段去重后计入热力图。设备用时和应用排行只统计自动记录。不同项目同时进行的时间单列为「多项目并行」。尚未指定项目时，客户端按用途展示分布，可在「待归类」中继续整理。
 
 ### 6. 配置 AI 分析
 
@@ -382,7 +383,8 @@ Content-Type: application/json
 | `GET /api/activity/week?date=YYYY-MM-DD` | 周一至周日的逐日用时、每日项目明细、设备及应用统计 |
 | `GET /api/activity/heatmap?end=YYYY-MM-DD&days=91` | 连续 1 至 366 个北京时间自然日的去重用时 |
 | `POST /api/activity/corrections` | 提交 `device_id`、所选片段的 `event_ids`、`title` 和 `project`。用 `reset: true` 代替标题和项目可撤销，保留原始采集数据 |
-| `POST /api/activity/rules` | 按平台、应用、标题固定部分归入项目 |
+| `GET /api/activity/rules` | 当前账号的归类规则与最多 50 个项目或课程候选名 |
+| `POST /api/activity/rules` | 提交 `platform`、`app` 和 `project`。默认 `scope: "title"` 需提供标题关键词 `contains`，设置 `scope: "app"` 时省略关键词以指定应用默认归属 |
 | `DELETE /api/activity/rules/<id>` | 取消当前账号的规则 |
 
 日、周及周内分日均满足 `total_ms = auto_ms + manual_ms - manual_overlap_ms`。前两项来源时长各自先去重，`overlap_ms` 单独表示设备间并行时间。时间线中的补记使用 `platform: "manual"`，跨日编辑取 `record_start_ms` 和 `record_end_ms`，日内展示取裁剪后的 `start_ms` 和 `end_ms`。
@@ -689,9 +691,9 @@ sh backend/tests/run.sh
 
 测试使用独立数据库和 Flask 测试客户端，覆盖账号、跨日补记、修正撤销、番茄钟、跨端去重、幂等重传、跨午夜热力图、项目规则、徽章进度和 AI 供应商成功及失败路径。供应商响应由测试提供。
 
-运行 `node --test frontend/tests/intervals.test.mjs` 验证前端时间空档、重叠和午夜边界。
+运行 `node --test frontend/tests/*.test.mjs` 验证前端时间空档、重叠、午夜边界、活动折叠和项目分布。
 
-Windows 可分别运行 `py -3.13 -X utf8 -B backend/tests/smoke_test.py` 和 `py -3.13 -X utf8 -B backend/tests/test_daily_reports.py`。托盘采集分段和离线队列用 `pwsh -File collectors/windows/build.ps1 -Test` 验证。内嵌登录、补记、修正、周报、导航和退出用 `-TestClient -TestServer http://127.0.0.1:端口` 对独立测试服务验证。Android 的构建和系统事件测试见[手机端说明](collectors/android/README.md)。
+Windows 可在 PowerShell 运行 `'smoke_test', 'test_system_visibility', 'test_project_rules', 'test_daily_reports' | ForEach-Object { py -3.13 -X utf8 -B "backend/tests/$_.py" }`。托盘采集分段和离线队列用 `pwsh -File collectors/windows/build.ps1 -Test` 验证。内嵌登录、补记、修正、应用与标题归类、周报、导航和退出用 `-TestClient -TestServer http://127.0.0.1:端口` 对独立测试服务验证。Android 的构建和系统事件测试见[手机端说明](collectors/android/README.md)。
 
 ---
 

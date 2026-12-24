@@ -34,7 +34,7 @@ final class Recorder {
 
     static void start(Context context, Store store) {
         if (store.owner().isEmpty()) throw new IllegalStateException("请先连接账号");
-        if (!permitted(context)) throw new IllegalStateException("请先开启使用情况访问权限");
+        if (!permitted(context)) throw new IllegalStateException("请先为 " + context.getString(R.string.app_name) + " 开启使用情况访问权限");
         String owner = store.owner();
         if (store.enabled(owner)) return;
         String activity = context instanceof Activity ? context.getClass().getName() : ClientActivity.class.getName();

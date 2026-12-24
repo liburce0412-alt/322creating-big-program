@@ -37,7 +37,7 @@ final class RecordingNotice {
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         manager.notify(ID, new Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_status)
-                .setContentTitle("手机使用记录已开启").setContentText("打开查看同步状态或暂停记录")
+                .setContentTitle(context.getString(R.string.recording_title)).setContentText("打开查看同步状态或暂停记录")
                 .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true).build());
     }
 

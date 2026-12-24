@@ -77,7 +77,7 @@ public final class MainActivity extends Activity {
                     dp(22) + insets.getSystemWindowInsetRight(), dp(24) + insets.getSystemWindowInsetBottom());
             return insets;
         });
-        TextView brand = text("珠光记录", 15, ACCENT);
+        TextView brand = text(getString(R.string.app_name), 15, ACCENT);
         brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         page.addView(brand);
         TextView heading = text("记录设置", 32, INK);
@@ -153,7 +153,7 @@ public final class MainActivity extends Activity {
         sync.setAlpha(sync.isEnabled() ? 1f : .65f);
         label(account, "记录账号", owner.isEmpty() ? "尚未连接" : connection.name + " · " + connection.base);
         int count = store.allowed(owner).size();
-        label(permission, "应用使用权限", approved ? "已开启" : "待授权");
+        label(permission, "应用使用权限", approved ? "已开启" : "在系统设置中允许 " + getString(R.string.app_name));
         label(titles, "应用页面标题", count == 0 ? "按应用选取" :
                 "已选 " + count + " 个应用" + (titleServiceEnabled() ? "" : " · 待授权"));
     }
@@ -217,6 +217,7 @@ public final class MainActivity extends Activity {
         }
         Set<String> selected = new HashSet<>(store.allowed(owner));
         for (String pkg : selected) choices.putIfAbsent(pkg, pkg);
+        choices.replace(getPackageName(), getString(R.string.app_name));
         List<String> packages = new ArrayList<>(choices.keySet());
         Collator collator = Collator.getInstance();
         packages.sort((a, b) -> collator.compare(choices.get(a), choices.get(b)));
@@ -237,7 +238,8 @@ public final class MainActivity extends Activity {
                         store.getWritableDatabase().execSQL("UPDATE sessions SET title='' WHERE owner=?", new Object[]{owner});
                         if (!selected.isEmpty() && !titleServiceEnabled()) runOnUiThread(() ->
                                 new AlertDialog.Builder(this).setTitle("开启应用标题读取")
-                                        .setMessage("在无障碍设置里开启「珠光记录 · 应用标题」。仅对选中的应用读取可见标题。")
+                                        .setMessage("在无障碍设置里开启「" + getString(R.string.title_service_label)
+                                                + "」。仅对选中的应用读取可见标题。")
                                         .setNegativeButton("稍后", null).setPositiveButton("打开设置", (dialog, button) ->
                                                 startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))).show());
                     });

@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 
 final class Backend {
     private static final Pattern SERVER_AUTHORITY = Pattern.compile("^(https?)[:：]//([^/?#]+)");
-    private static final Pattern CLIENT_GET = Pattern.compile("/(?:health|activity/(?:day|week|heatmap)|user/(?:profile|achievements(?:/all)?)|"
+    private static final Pattern CLIENT_GET = Pattern.compile("/(?:health|activity/(?:day|week|heatmap|rules)|user/(?:profile|achievements(?:/all)?)|"
                     + "ai/(?:models|report|reports(?:/[0-9]+)?|chat-history|daily-settings)|admin/users|"
                     + "time-records(?:/stats)?|pomodoro/(?:history|stats)|search)");
     private static final Pattern CLIENT_POST = Pattern.compile("/(?:activity/(?:events|rules|corrections)|"
@@ -198,7 +198,7 @@ final class Backend {
         if (raw.startsWith("//") || path.isAbsolute() || path.getRawAuthority() != null || path.getRawFragment() != null
                 || (!"GET".equals(method) && path.getRawQuery() != null)
                 || route == null || !allowed.matcher(route).matches()) {
-            throw new HttpError(403, "该地址不属于校园达人接口");
+            throw new HttpError(403, "该地址不属于 CampusAI 接口");
         }
         return path.toASCIIString();
     }
@@ -206,7 +206,7 @@ final class Backend {
     static Object clientRequest(Connection account, String method, String rawPath, Object body) throws Exception {
         String path = clientPath(method, rawPath);
         if (!account.authenticated()) {
-            throw new HttpError(401, "请先连接校园达人账号");
+            throw new HttpError(401, "请先连接 CampusAI 账号");
         }
         if ("GET".equals(method) && body != null && body != JSONObject.NULL) {
             throw new HttpError(400, "GET 请求不能包含正文");

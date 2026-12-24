@@ -69,7 +69,7 @@ $licence = Join-Path $out 'WebView2-LICENSE.txt'
 Copy-Item -LiteralPath $core, $winforms, $loader -Destination $out -Force
 Copy-Item -LiteralPath (Join-Path $sdk 'LICENSE.txt') -Destination $licence -Force
 
-$program = Join-Path $out 'CampusActivity.exe'
+$program = Join-Path $out 'CampusAI.exe'
 $sources = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File
 $wpf = Join-Path (Split-Path -Parent $compiler) 'WPF'
 $options = @('/nologo', '/codepage:65001', '/optimize+', "/platform:$arch", "/lib:$wpf",
@@ -79,6 +79,8 @@ $options = @('/nologo', '/codepage:65001', '/optimize+', "/platform:$arch", "/li
     "/reference:$core", "/reference:$winforms")
 $scene = Join-Path $PSScriptRoot 'pearl-scene.jpg'
 $options += "/resource:$scene,CampusActivity.PearlScene"
+$icon = Join-Path $PSScriptRoot 'CampusAI.ico'
+$options += "/win32icon:$icon"
 & $compiler @options /target:winexe "/out:$program" $sources.FullName
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -134,7 +136,7 @@ function Run-Test([string]$Name) {
 if ($Test) { Run-Test 'CollectorTests' }
 if ($TestClient) { Run-Test 'ClientTests' }
 if ($Package) {
-    $zip = Join-Path $out "CampusActivity-Windows-$arch.zip"
+    $zip = Join-Path $out "CampusAI-Windows-$arch.zip"
     $redistributables = @($core, $winforms, $loader) | ForEach-Object { Join-Path $out (Split-Path -Leaf $_) }
     Compress-Archive -LiteralPath (@($program, $licence, $ui) + $redistributables) -DestinationPath $zip -Force
     Write-Output $zip

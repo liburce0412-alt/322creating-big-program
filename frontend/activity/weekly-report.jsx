@@ -1,4 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import AppTile from './app-tile.jsx';
+import { displayProject } from './project-model.mjs';
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MOBILE_WIDTH = '(max-width: 860px)';
@@ -68,11 +70,10 @@ function ActivitySpan({ span, cutoff, showProject }) {
     const titles = [...new Set(span.activities.map(source => activityCalendar.activityLabel(source).title))].join(' · ');
     const apps = [...new Set(span.activities.map(source => source.app))].join(' · ');
     const platforms = [...new Set(span.activities.map(source => source.platform === 'manual' ? '补记' : source.platform === 'android' ? 'Android' : 'Windows'))].join(' · ');
-    const subtitle = [titles === apps ? platforms : platforms.includes('补记') ? apps + ' · 补记' : apps, showProject ? span.project : ''].filter(Boolean).join(' · ');
+    const subtitle = [titles === apps ? platforms : platforms.includes('补记') ? apps + ' · 补记' : apps, showProject ? displayProject(span.project) : ''].filter(Boolean).join(' · ');
     const source = span.activities[0];
-    const iconLabel = source.app.split('.').pop() || source.app;
     return <li className="project-week-record">
-        <span className={'app-tile project-week-icon ' + source.platform} aria-hidden="true">{Array.from(iconLabel)[0]}</span>
+        <AppTile className="project-week-icon" record={source} />
         <span className="project-week-time">
             <time dateTime={new Date(span.start_ms).toISOString()}>{timeText(span.start_ms, cutoff, places)}</time>
             <span aria-hidden="true">–</span>
@@ -128,7 +129,7 @@ function DayDetails({ day, project, detailId, detailRef, refreshKey, onClose, on
         </div>}
         {spans && (spans.length > 0 ? <ul className="project-week-records" aria-label="当天活动" tabIndex={0}>
             {spans.map(span => <ActivitySpan key={span.start_ms} span={span} cutoff={cutoff} showProject={!project} />)}
-        </ul> : <p className="project-week-state">当天没有{project ? `「${project}」的` : ''}活动记录。</p>)}
+        </ul> : <p className="project-week-state">当天没有{project ? `「${displayProject(project)}」的` : ''}活动记录。</p>)}
         <a className="project-week-day-link" href={`/activity.html?date=${day.date}`} onClick={openDay}>打开当日时间线 <span aria-hidden="true">›</span></a>
     </aside>;
 }
@@ -177,7 +178,7 @@ export default function WeeklyReport({ data, today, onDay }) {
             <div className="project-week-picker">
                 <select aria-label="筛选项目" value={project} onChange={event => setProject(event.target.value)} disabled={!projects.length}>
                     <option value="">全部项目</option>
-                    {projects.map(item => <option key={item.project} value={item.project}>{item.project}</option>)}
+                    {projects.map(item => <option key={item.project} value={item.project}>{displayProject(item.project)}</option>)}
                 </select>
             </div>
             {!hasProjectDays && <p className="project-week-state" role="status">服务暂未提供按项目的每日时长。</p>}

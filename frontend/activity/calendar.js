@@ -22,6 +22,10 @@ const activityCalendar = {
         const rest = minutes % 60;
         return Math.floor(minutes / 60) + ' 小时' + (rest ? ' ' + rest + ' 分钟' : '');
     },
+    summaryDuration(ms) {
+        if (ms > 0 && ms < 1000) return '不足 1 秒';
+        return ms >= 60000 && ms < 3600000 ? this.detailDuration(ms) : this.duration(ms);
+    },
     detailDuration(ms) {
         if (ms < 1000) return this.duration(ms);
         if (ms < 60000) return (ms / 1000) + ' 秒';
@@ -30,8 +34,9 @@ const activityCalendar = {
     },
     activityLabel({ app, platform, title }) {
         // Android usage events may supply a class name when no visible heading is available.
-        const identifier = platform === 'android' && /^(?:[a-zA-Z_]\w*\.)+[A-Z][\w$]*$/.test(title || '');
-        if (identifier) return { title: app, subtitle: title.split('.').pop(), identifier: title };
+        const identifier = platform === 'android' &&
+            /^(?:(?:[a-zA-Z_]\w*\.)+[A-Z][\w$]*|[A-Z][\w$]*(?:Activity|Fragment)|WebAppCommonViewer|Launcher)$/.test(title || '');
+        if (identifier) return { title: app, subtitle: '', identifier: title };
         return { title: title || app, subtitle: title && title !== app ? app : '', identifier: '' };
     },
 };

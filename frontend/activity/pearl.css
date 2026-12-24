@@ -153,6 +153,8 @@ button.app-rank:hover { color: var(--pearl-accent); }
 .entry-tools button { min-height: 33px; padding: 0 10px; font-size: .81rem; font-weight: 500; }
 .entry-tools button:enabled:hover,.entry-tools [aria-pressed=true] { color: var(--pearl-accent-deep); border-color: #b46f546b; background: #f8e7db; }
 .entry-tools span { font-size: .76rem; color: var(--muted); margin-right: auto; }
+.entry-tools.project-options button { max-width: 100%; }
+.entry-tools.project-options button span { color: inherit; overflow: hidden; text-overflow: ellipsis; }
 .range-summary { font-size: .84rem; color: var(--pearl-accent); }
 .entry-form .actions { margin-top: 4px; }
 .lg-sheet .entry-form { padding: 4px 17px max(20px,env(safe-area-inset-bottom)); }
@@ -237,7 +239,7 @@ button.app-rank:hover { color: var(--pearl-accent); }
     .row-platform svg { display: none; }
     .compact-controls button,.entry-tools button { padding-inline: 6px; }
     .lg-sheet .entry-form { padding-inline: 5px; gap: 9px; }
-    .entry-form > .entry-tools { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); }
+    .entry-form > .entry-tools:not(.project-options) { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); }
     .entry-primary.add-manual { padding-inline: 10px; }
     .entry-moment input { font-size: .81rem; padding-inline: 3px; }
 }

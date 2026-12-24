@@ -24,11 +24,11 @@ namespace CampusActivity
         {
             this.recorder = recorder;
             this.profile = profile;
-            Text = "校园达人 · CampusAI";
+            Text = "CampusAI";
             ClientSize = new Size(1220, 820);
             MinimumSize = new Size(510, 480);
             StartPosition = FormStartPosition.CenterScreen;
-            Icon = SystemIcons.Application;
+            Icon = recorder.Icon;
             view = new WebView2 {
                 Dock = DockStyle.Fill, AllowExternalDrop = false,
                 DefaultBackgroundColor = Color.FromArgb(247, 246, 245)
@@ -47,7 +47,7 @@ namespace CampusActivity
             {
                 string ui = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ui");
                 if (!File.Exists(Path.Combine(ui, "client.html")))
-                    throw new FileNotFoundException("请保留 CampusActivity.exe 旁的 ui 文件夹。");
+                    throw new FileNotFoundException("请保留 CampusAI.exe 旁的 ui 文件夹。");
                 var environment = await CoreWebView2Environment.CreateAsync(null, profile);
                 await view.EnsureCoreWebView2Async(environment);
                 var core = view.CoreWebView2;
@@ -76,7 +76,7 @@ namespace CampusActivity
             }
             catch (WebView2RuntimeNotFoundException)
             {
-                ShowStartupError("请安装 Microsoft Edge WebView2 Runtime 后重新打开校园达人。");
+                ShowStartupError("请安装 Microsoft Edge WebView2 Runtime 后重新打开 CampusAI。");
             }
             catch (Exception error)
             {
@@ -167,7 +167,7 @@ namespace CampusActivity
             }
             catch (ApiError error) { answer = new { id = id, ok = false, error = error.Message, status = error.Status }; }
             catch (TaskCanceledException) { answer = new { id = id, ok = false, error = "服务响应超时", status = 504 }; }
-            catch (HttpRequestException) { answer = new { id = id, ok = false, error = "无法连接校园达人服务", status = 502 }; }
+            catch (HttpRequestException) { answer = new { id = id, ok = false, error = "无法连接 CampusAI 服务", status = 502 }; }
             catch (Exception) { answer = new { id = id, ok = false, error = "客户端操作失败，请重试", status = 500 }; }
 
             if (!IsDisposed && generation == navigation && IsProductUri(view.Source == null ? null : view.Source.AbsoluteUri))

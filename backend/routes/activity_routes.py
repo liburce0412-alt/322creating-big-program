@@ -6,7 +6,7 @@ import time
 
 from flask import Blueprint, g, jsonify, request
 from activity import (
-    DAY_MS, TIME_FIELDS, daily_spans, daily_totals, intervals, invalidate_reports,
+    DAY_MS, RESERVED_PROJECTS, TIME_FIELDS, app_names, daily_spans, daily_totals, intervals, invalidate_reports,
     midnight, resolve_projects, summarize, today,
 )
 from auth import login_required
@@ -98,6 +98,8 @@ def correct_activity():
         if not isinstance(title, str) or len(title) > 1024 or not isinstance(project, str) or len(project) > 256:
             return jsonify(error="标题或项目名格式无效"), 400
         title, project = title.strip(), project.strip()
+        if project in RESERVED_PROJECTS:
+            return jsonify(error="这是系统统计分组，请换一个项目或课程名称"), 400
     with closing(get_db()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         # A merged segment may contain more event IDs than SQLite permits in one IN list.
@@ -133,10 +135,11 @@ def _rule_change(db, platform, app, needle):
     if not db.execute("SELECT 1 FROM daily_report_jobs WHERE user_id = ? LIMIT 1", (g.user_id,)).fetchone():
         yield
         return
-    rows = [r for r in db.execute("""
-        SELECT i.* FROM activity_intervals i LEFT JOIN activity_corrections c USING(user_id, device_id, id)
-        WHERE i.user_id = ? AND i.platform = ? AND i.app = ? AND c.id IS NULL
-    """, (g.user_id, platform, app)) if needle in r["title"].casefold()]
+    aliases = app_names(platform, app)
+    rows = [r for r in db.execute(f"""
+        SELECT i.* FROM visible_activity_intervals i LEFT JOIN activity_corrections c USING(user_id, device_id, id)
+        WHERE i.user_id = ? AND i.platform = ? AND i.app IN ({','.join('?' * len(aliases))}) AND c.id IS NULL
+    """, (g.user_id, platform, *aliases)) if needle in r["title"].casefold()]
     before = resolve_projects(db, g.user_id, rows)
     yield
     after = resolve_projects(db, g.user_id, rows)
@@ -145,30 +148,80 @@ def _rule_change(db, platform, app, needle):
                                        for day, _ in daily_spans(a["start_ms"], a["end_ms"])))
 
 
+@activity_bp.get("/activity/rules")
+@login_required
+def project_rules():
+    with closing(get_db()) as db:
+        db.execute("BEGIN")
+        rules = [dict(row) for row in db.execute("""
+            SELECT id, platform, app, needle AS contains, project,
+                   CASE WHEN needle = '' THEN 'app' ELSE 'title' END AS scope
+            FROM activity_rules WHERE user_id = ? ORDER BY id DESC
+        """, (g.user_id,))]
+        for rule in rules:
+            rule["app"] = app_names(rule["platform"], rule["app"])[0]
+        # Rule-only names have no activity timestamp. Offer them after recently used names.
+        projects = [row["project"] for row in db.execute("""
+            SELECT project FROM (
+                SELECT coalesce(c.project, i.project) AS project, i.end_ms AS used_ms
+                FROM visible_activity_intervals i LEFT JOIN activity_corrections c USING(user_id, device_id, id)
+                WHERE i.user_id = ?1
+                UNION ALL
+                SELECT project, coalesce(end_ms, strftime('%s', created_at) * 1000)
+                FROM time_records WHERE user_id = ?1
+                UNION ALL
+                SELECT project, NULL FROM activity_rules WHERE user_id = ?1
+            )
+            WHERE project NOT IN ('', ?2, ?3)
+            GROUP BY project ORDER BY max(used_ms) DESC, project LIMIT 50
+        """, (g.user_id, *RESERVED_PROJECTS))]
+    return jsonify(rules=rules, projects=projects)
+
+
 @activity_bp.post("/activity/rules")
 @login_required
 def set_project_rule():
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
-        return jsonify(error="需要应用、标题匹配词和项目名"), 400
+        return jsonify(error="需要应用和项目或课程名"), 400
+    scope = data.get("scope", "title")
+    if scope not in ("app", "title"):
+        return jsonify(error="请选择按应用或按标题归类"), 400
+    # An empty needle is reserved for an explicitly requested app-level default.
+    needle = data.get("contains", "")
+    if scope == "app" and needle != "":
+        return jsonify(error="应用默认规则无需标题关键词"), 400
+    if scope == "title" and (not isinstance(needle, str) or not needle.strip() or len(needle) > 1024):
+        return jsonify(error="请填写不超过 1024 个字符的标题关键词"), 400
+    needle = needle.strip().casefold()
     values = []
-    for field, size in (("platform", 16), ("app", 256), ("contains", 1024), ("project", 256)):
+    for field, size in (("platform", 16), ("app", 256), ("project", 256)):
         text = data.get(field)
         if not isinstance(text, str) or not text.strip() or len(text) > size:
             return jsonify(error=f"{field} 不能为空或超出长度"), 400
         values.append(text.strip())
-    platform, app, needle, project = values
+    platform, app, project = values
     if platform not in ("windows", "android"):
         return jsonify(error="未知设备平台"), 400
+    if project in RESERVED_PROJECTS:
+        return jsonify(error="这是系统统计分组，请换一个项目或课程名称"), 400
     with closing(get_db()) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        with _rule_change(db, platform, app, needle.casefold()):
-            db.execute(
-                """INSERT INTO activity_rules (user_id, platform, app, needle, project) VALUES (?, ?, ?, ?, ?)
-                   ON CONFLICT(user_id, platform, app, needle) DO UPDATE SET project = excluded.project""",
-                (g.user_id, platform, app, needle.casefold(), project),
-            )
-    return jsonify(project=project)
+        with _rule_change(db, platform, app, needle):
+            aliases = app_names(platform, app)
+            previous = db.execute(f"""
+                SELECT id FROM activity_rules WHERE user_id=? AND platform=? AND app IN ({','.join('?' * len(aliases))})
+                AND needle=? ORDER BY id DESC LIMIT 1
+            """, (g.user_id, platform, *aliases, needle)).fetchone()
+            if previous:
+                rule_id = previous["id"]
+                db.execute("UPDATE activity_rules SET project=? WHERE user_id=? AND id=?", (project, g.user_id, rule_id))
+            else:
+                rule_id = db.execute(
+                    "INSERT INTO activity_rules(user_id,platform,app,needle,project) VALUES (?,?,?,?,?)",
+                    (g.user_id, platform, aliases[0], needle, project),
+                ).lastrowid
+    return jsonify(id=rule_id, platform=platform, app=aliases[0], scope=scope, contains=needle, project=project)
 
 
 @activity_bp.delete("/activity/rules/<int:rule_id>")

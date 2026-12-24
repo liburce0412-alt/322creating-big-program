@@ -1,3 +1,6 @@
 <resources>
+    <string name="app_name">CampusAI</string>
+    <string name="title_service_label">CampusAI · 应用标题</string>
+    <string name="recording_title">CampusAI 正在记录手机使用情况</string>
     <string name="title_description">只在记录已开启、屏幕解锁且应用被选中时读取可见页面标题。密码和可编辑控件会跳过。</string>
 </resources>

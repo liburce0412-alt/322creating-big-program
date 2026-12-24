@@ -1,0 +1,7 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_campus_base" />
+    <foreground android:drawable="@drawable/ic_campus_mark" />
+    <monochrome>
+        <inset android:drawable="@drawable/ic_status" android:inset="16.67%" />
+    </monochrome>
+</adaptive-icon>

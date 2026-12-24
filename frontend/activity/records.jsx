@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Sheet } from 'glisse';
 import { categories, ManualEditor } from './entry-editor.jsx';
 import { dayAt, timeFields } from './intervals.mjs';
+import { useDirectory } from './projects.jsx';
 
 function period(record) {
     if (record.start_ms == null) return '仅时长 · ' + record.logged_day + ' 登记';
@@ -18,6 +19,7 @@ export default function Records() {
     const [keyword, setKeyword] = useState('');
     const [editor, setEditor] = useState(null);
     const [revision, setRevision] = useState(0);
+    const directory = useDirectory(!!editor, revision);
     const [result, setResult] = useState(null);
     const [notice, setNotice] = useState('');
     useEffect(() => {
@@ -98,6 +100,6 @@ export default function Records() {
             <button type="button" disabled={page >= result.pages} onClick={() => setPage(page + 1)}>下一页</button>
         </div>}
         {editor && <Sheet open onOpenChange={value => { if (!value) setEditor(null); }} title={editor.record ? '编辑补记' : '补记活动'} closeButton handle>
-            <ManualEditor record={editor.record} onSave={saved} onCancel={() => setEditor(null)} /></Sheet>}
+            <ManualEditor record={editor.record} projectNames={directory.projects} onSave={saved} onCancel={() => setEditor(null)} /></Sheet>}
     </main>;
 }

@@ -32,7 +32,7 @@ namespace CampusActivity
             string address = (input ?? "").Trim().Replace('：', ':').Replace('。', '.').Replace('．', '.');
             var match = ServerUrl.Match(address);
             if (!match.Success || !Uri.TryCreate(address, UriKind.Absolute, out uri) || uri.UserInfo.Length != 0)
-                throw new ApiError(400, "请输入完整的校园达人服务地址");
+                throw new ApiError(400, "请输入完整的 CampusAI 服务地址");
             if (uri.Scheme == "http" && !IsLocal(uri)) throw new ApiError(400, "公网服务器请使用 HTTPS");
             return uri.GetLeftPart(UriPartial.Authority) + match.Groups["prefix"].Value;
         }

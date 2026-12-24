@@ -1,9 +1,13 @@
 package cn.campus.activity;
 
 import android.app.AlertDialog;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.graphics.Insets;
+import android.graphics.drawable.AdaptiveIconDrawable;
 import android.net.Uri;
 import android.os.Looper;
 import android.view.WindowInsets;
@@ -37,6 +41,32 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class ClientAssetsTest {
+    @Test public void launcherServiceAndRecordingNoticeUseCampusAI() throws Exception {
+        var app = RuntimeEnvironment.getApplication();
+        var packages = app.getPackageManager();
+        assertEquals("cn.campus.activity", app.getPackageName());
+        assertEquals("CampusAI", packages.getApplicationLabel(app.getApplicationInfo()).toString());
+        var service = packages.getServiceInfo(new ComponentName(app, TitleService.class), 0);
+        assertEquals("CampusAI · 应用标题", service.loadLabel(packages).toString());
+        assertEquals(R.mipmap.ic_campus, app.getApplicationInfo().icon);
+        var icon = (AdaptiveIconDrawable) app.getDrawable(app.getApplicationInfo().icon);
+        assertNotNull(icon.getBackground());
+        assertNotNull(icon.getForeground());
+        assertNotNull(icon.getMonochrome());
+
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        var manager = app.getSystemService(NotificationManager.class);
+        RecordingNotice.show(app);
+        try {
+            assertEquals(1, manager.getActiveNotifications().length);
+            var notice = manager.getActiveNotifications()[0].getNotification();
+            assertEquals(R.drawable.ic_status, notice.getSmallIcon().getResId());
+            assertTrue(notice.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("CampusAI"));
+        } finally {
+            RecordingNotice.hide(app);
+        }
+    }
+
     @Test public void packagedClientServesOnlyItsOriginAndInjectsTheMainFramePort() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         ClientAssets assets = new ClientAssets(context.getAssets(), Store.get(context));
@@ -51,6 +81,7 @@ public class ClientAssetsTest {
         WebResourceResponse javascript = assets.open(request(ClientAssets.ORIGIN + "/_android-port.js", false));
         assertEquals("application/javascript", javascript.getMimeType());
         assertEquals("text/css", assets.open(request(ClientAssets.ORIGIN + "/activity/weekly.css", false)).getMimeType());
+        assertEquals("text/css", assets.open(request(ClientAssets.ORIGIN + "/activity/projects.css", false)).getMimeType());
         assertEquals(200, assets.open(request(ClientAssets.ORIGIN + "/activity/THIRD-PARTY-NOTICES.txt", false)).getStatusCode());
         assertEquals("text/plain", assets.open(request(ClientAssets.ORIGIN + "/assets/caesar-orb.frag", false)).getMimeType());
         assertEquals("image/webp", assets.open(request(ClientAssets.ORIGIN + "/assets/pearl-scene.webp", false)).getMimeType());

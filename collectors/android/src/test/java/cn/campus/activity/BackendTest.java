@@ -50,7 +50,6 @@ public class BackendTest {
         assertEquals("/activity/day?date=2026-12-10&include=project_timeline",
                 Backend.clientPath("GET", "/activity/day?date=2026-12-10&include=project_timeline"));
         assertEquals("/ai/daily-settings", Backend.clientPath("PUT", "/ai/daily-settings"));
-        assertEquals("/activity/rules/9", Backend.clientPath("DELETE", "/activity/rules/9"));
         assertEquals("/ai/chat", Backend.clientPath("POST", "/ai/chat"));
         for (String blocked : new String[]{"https://elsewhere.invalid/activity/day", "//elsewhere.invalid/activity/day",
                 "/activity/../user/profile", "/activity/%2e%2e/user/profile", "/activity/day#fragment",
@@ -59,6 +58,22 @@ public class BackendTest {
         }
         assertEquals(403, assertThrows(Backend.HttpError.class, () -> Backend.clientPath("POST", "/login")).status);
         assertEquals(405, assertThrows(Backend.HttpError.class, () -> Backend.clientPath("PATCH", "/activity/day")).status);
+    }
+
+    @Test public void projectRulesAllowListSaveAndDeleteByIdOnly() throws Exception {
+        String rules = "/activity/rules";
+        assertEquals(rules, Backend.clientPath("GET", rules));
+        assertEquals(rules, Backend.clientPath("POST", rules));
+        assertEquals(rules + "/9", Backend.clientPath("DELETE", rules + "/9"));
+        for (String method : new String[]{"DELETE", "PUT"}) {
+            assertEquals(403, assertThrows(Backend.HttpError.class, () -> Backend.clientPath(method, rules)).status);
+        }
+        for (String method : new String[]{"GET", "POST", "PUT"}) {
+            assertEquals(403, assertThrows(Backend.HttpError.class, () -> Backend.clientPath(method, rules + "/9")).status);
+        }
+        for (String path : new String[]{rules + "/", rules + "-other", "/activity/events"}) {
+            assertEquals(403, assertThrows(Backend.HttpError.class, () -> Backend.clientPath("GET", path)).status);
+        }
     }
 
     @Test public void correctionsAndManualEditsAllowOnlyTheirExactRoutes() throws Exception {
