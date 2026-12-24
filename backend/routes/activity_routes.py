@@ -165,16 +165,16 @@ def project_rules():
             SELECT project FROM (
                 SELECT coalesce(c.project, i.project) AS project, i.end_ms AS used_ms
                 FROM visible_activity_intervals i LEFT JOIN activity_corrections c USING(user_id, device_id, id)
-                WHERE i.user_id = ?1
+                WHERE i.user_id = ?
                 UNION ALL
                 SELECT project, coalesce(end_ms, strftime('%s', created_at) * 1000)
-                FROM time_records WHERE user_id = ?1
+                FROM time_records WHERE user_id = ?
                 UNION ALL
-                SELECT project, NULL FROM activity_rules WHERE user_id = ?1
+                SELECT project, NULL FROM activity_rules WHERE user_id = ?
             )
-            WHERE project NOT IN ('', ?2, ?3)
+            WHERE project NOT IN ('', ?, ?)
             GROUP BY project ORDER BY max(used_ms) DESC, project LIMIT 50
-        """, (g.user_id, *RESERVED_PROJECTS))]
+        """, (g.user_id, g.user_id, g.user_id, *RESERVED_PROJECTS))]
     return jsonify(rules=rules, projects=projects)
 
 
